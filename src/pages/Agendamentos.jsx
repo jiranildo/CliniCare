@@ -47,22 +47,14 @@ export default function Agendamentos() {
   });
 
   const { data: profissionais = [] } = useQuery({
-    queryKey: ['profissionais'],
-    queryFn: async () => {
-      try {
-        const users = await base44.entities.User.list();
-        return users.filter(u => u.role === 'profissional_saude' || u.role === 'admin');
-      } catch (error) {
-        console.error("Error loading professionals:", error);
-        return [];
-      }
-    },
+    queryKey: ['profissionais-agenda'],
+    queryFn: () => base44.acessos.profissionaisDaAgenda(),
   });
 
   const deleteAgendamento = useMutation({
     mutationFn: (id) => base44.entities.Agendamento.delete(id),
     onSuccess: () => {
-      queryClient.invalidateQueries(['agendamentos']);
+      queryClient.invalidateQueries({ queryKey: ['agendamentos'] });
     },
   });
 
@@ -186,7 +178,7 @@ export default function Agendamentos() {
   }).length;
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="w-full space-y-6 pb-12">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">

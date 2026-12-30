@@ -143,8 +143,8 @@ export default function MeusAgendamentos() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-teal-50/20 p-6">
-      <div className="max-w-6xl mx-auto space-y-6">
+    <div className="w-full">
+      <div className="w-full space-y-6 pb-12">
         <div className="flex items-center gap-4">
           <Link to={createPageUrl("AreaPaciente")}>
             <Button variant="outline" size="icon">

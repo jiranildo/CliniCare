@@ -22,6 +22,7 @@ import { Plus, Calendar, User, Edit, Trash2, Activity, Mic, MicOff, Sparkles, Cl
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { useToast } from "@/components/ui/use-toast";
+import { hojeISO } from '@/lib/datas';
 
 export default function ProntuarioEvolucoesTab({ paciente, agendamentos, agendamentoInicial, onAgendamentoProcessado }) {
   const [showModal, setShowModal] = useState(false);
@@ -87,7 +88,7 @@ export default function ProntuarioEvolucoesTab({ paciente, agendamentos, agendam
   const deleteEvolucao = useMutation({
     mutationFn: (id) => base44.entities.Evolucao.delete(id),
     onSuccess: () => {
-      queryClient.invalidateQueries(['evolucoes', paciente.id]);
+      queryClient.invalidateQueries({ queryKey: ['evolucoes', paciente.id] });
     },
   });
 
@@ -269,7 +270,7 @@ function EvolucaoModal({ evolucao, paciente, agendamentos, user, onClose }) {
     profissional_id: user?.id || '',
     profissional_nome: user?.full_name || '',
     agendamento_id: '',
-    data_atendimento: new Date().toISOString().split('T')[0],
+    data_atendimento: hojeISO(),
     hora_atendimento: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
     tipo_atendimento: 'consulta',
     queixa: '',
@@ -292,7 +293,7 @@ function EvolucaoModal({ evolucao, paciente, agendamentos, user, onClose }) {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['evolucoes', paciente.id]);
+      queryClient.invalidateQueries({ queryKey: ['evolucoes', paciente.id] });
       toast({
         title: "Sucesso!",
         description: "Atendimento salvo com sucesso.",
@@ -405,7 +406,7 @@ function EvolucaoModal({ evolucao, paciente, agendamentos, user, onClose }) {
           Gere apenas o texto do resumo, de forma direta e profissional.
           `;
 
-      const summary = await base44.integrations.Core.InvokeLLM({ prompt });
+      const summary = await base44.integrations.Core.InvokeLLM({ prompt, paciente });
       setFormData(prev => ({ ...prev, resumo: summary }));
 
       toast({

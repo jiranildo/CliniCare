@@ -1,4 +1,5 @@
 import React from "react";
+import { ArquivoImagem } from "@/components/common/ArquivoImagem";
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,8 +13,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Phone, Mail, MapPin, Edit, Trash2, Calendar, Package, CheckCircle2, AlertCircle, Clock } from "lucide-react";
-import { format, startOfMonth, endOfMonth, isPast } from "date-fns";
+import { format, startOfMonth, endOfMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { paraData, vencida } from '@/lib/datas';
 
 const statusColors = {
   ativo: "bg-green-100 text-green-700",
@@ -54,14 +56,14 @@ function StatusPagamentoMes({ pacienteId }) {
 
   const pagamentoMesAtual = pagamentos.find(p => {
     if (!p.data_vencimento) return false;
-    const dataVencimento = new Date(p.data_vencimento);
+    const dataVencimento = paraData(p.data_vencimento);
     return dataVencimento >= inicioMes && dataVencimento <= fimMes;
   });
 
   const jaFoiPago = pagamentoMesAtual?.status === 'pago';
   const estaAtrasado = pagamentoMesAtual && 
     pagamentoMesAtual.status !== 'pago' && 
-    isPast(new Date(pagamentoMesAtual.data_vencimento));
+    vencida(pagamentoMesAtual.data_vencimento);
 
   if (jaFoiPago) {
     return (
@@ -117,8 +119,8 @@ export default function PacienteLista({ pacientes, onEdit, onDelete }) {
                   <TableCell>
                     <div className="flex items-center gap-3">
                       {paciente.foto_url ? (
-                        <img 
-                          src={paciente.foto_url}
+                        <ArquivoImagem 
+                          caminho={paciente.foto_url}
                           alt={paciente.nome_completo}
                           className="w-10 h-10 rounded-full object-cover border-2 border-slate-200"
                         />
@@ -139,7 +141,7 @@ export default function PacienteLista({ pacientes, onEdit, onDelete }) {
                         {paciente.data_nascimento && (
                           <p className="text-xs text-slate-500 flex items-center gap-1">
                             <Calendar className="w-3 h-3" />
-                            {format(new Date(paciente.data_nascimento), "dd/MM/yyyy")}
+                            {format(paraData(paciente.data_nascimento), "dd/MM/yyyy")}
                           </p>
                         )}
                       </div>

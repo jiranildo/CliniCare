@@ -25,7 +25,8 @@ import {
   RadioGroup,
   RadioGroupItem,
 } from "@/components/ui/radio-group";
-import { addDays, addWeeks, addMonths, parseISO, format } from "date-fns";
+import { parseISO } from "date-fns";
+import { datasRecorrentes } from '@/lib/datas';
 
 export default function AgendamentoModal({ agendamento, pacientes, profissionais, onClose }) {
   const queryClient = useQueryClient();
@@ -132,49 +133,15 @@ export default function AgendamentoModal({ agendamento, pacientes, profissionais
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['agendamentos']);
+      queryClient.invalidateQueries({ queryKey: ['agendamentos'] });
       onClose();
     },
   });
 
   const gerarAgendamentosRecorrentes = (baseData) => {
-    const agendamentos = [];
-    const dataInicial = new Date(baseData.data);
-    let dataAtual = new Date(dataInicial);
-
-    let quantidade = baseData.recorrencia_quantidade || 1;
-    const dataLimite = baseData.recorrencia_ate ? new Date(baseData.recorrencia_ate) : null;
-
-    for (let i = 0; i < quantidade; i++) {
-      if (dataLimite && dataAtual > dataLimite) break;
-
-      agendamentos.push({
-        ...baseData,
-        data: dataAtual.toISOString().split('T')[0],
-        recorrencia_tipo: baseData.recorrencia_tipo,
-        recorrencia_quantidade: quantidade,
-        recorrencia_ate: baseData.recorrencia_ate
-      });
-
-      switch (baseData.recorrencia_tipo) {
-        case 'diaria':
-          dataAtual = addDays(dataAtual, 1);
-          break;
-        case 'semanal':
-          dataAtual = addWeeks(dataAtual, 1);
-          break;
-        case 'quinzenal':
-          dataAtual = addWeeks(dataAtual, 2);
-          break;
-        case 'mensal':
-          dataAtual = addMonths(dataAtual, 1);
-          break;
-        default:
-          break;
-      }
-    }
-
-    return agendamentos;
+    const quantidade = baseData.recorrencia_quantidade || 1;
+    return datasRecorrentes(baseData.data, baseData.recorrencia_tipo, quantidade, baseData.recorrencia_ate)
+      .map(data => ({ ...baseData, data, recorrencia_quantidade: quantidade }));
   };
 
   const handleSubmit = async (e) => {
@@ -183,7 +150,9 @@ export default function AgendamentoModal({ agendamento, pacientes, profissionais
     // Clean payload to match database schema
     const dataToSave = {
       paciente_id: formData.paciente_id,
+      paciente_nome: pacientes.find(p => p.id === formData.paciente_id)?.nome_completo || formData.paciente_nome || '',
       profissional_id: formData.profissional_id,
+      profissional_nome: profissionais.find(p => p.id === formData.profissional_id)?.full_name || formData.profissional_nome || '',
       data: formData.data,
       horario: formData.horario,
       duracao: formData.duracao,

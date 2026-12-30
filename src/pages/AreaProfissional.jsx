@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { ArquivoImagem } from "@/components/common/ArquivoImagem";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -103,7 +104,7 @@ export default function AreaProfissional() {
       return await base44.entities.Agendamento.update(id, { status });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['agendamentos-profissional']);
+      queryClient.invalidateQueries({ queryKey: ['agendamentos-profissional'] });
       toast.success("Status atualizado!");
     }
   });
@@ -195,8 +196,8 @@ export default function AreaProfissional() {
   ];
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-green-50/30 to-emerald-50/20 p-6">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="w-full">
+      <div className="w-full space-y-6 pb-12">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <h1 className="text-3xl font-bold text-slate-800">
@@ -281,7 +282,7 @@ export default function AreaProfissional() {
                     <div className="flex items-center gap-4 w-full md:w-auto">
                       <div className="w-16 h-16 rounded-full bg-gradient-to-br from-green-500 to-emerald-500 flex items-center justify-center text-white font-bold shadow-md shrink-0 overflow-hidden">
                         {agendamento.paciente_foto ? (
-                          <img src={agendamento.paciente_foto} alt={agendamento.paciente_nome_completo} className="w-full h-full object-cover" />
+                          <ArquivoImagem caminho={agendamento.paciente_foto} alt={agendamento.paciente_nome_completo} className="w-full h-full object-cover" />
                         ) : (
                           <span className="text-xl">{agendamento.horario}</span>
                         )}

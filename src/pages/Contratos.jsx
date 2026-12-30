@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/table";
 import ContratoModal from "@/components/contratos/ContratoModal";
 import ContratoCard from "@/components/contratos/ContratoCard";
+import { diasAte, paraData } from '@/lib/datas';
 
 export default function Contratos() {
   const [showModal, setShowModal] = useState(false);
@@ -58,7 +59,7 @@ export default function Contratos() {
   const deleteContrato = useMutation({
     mutationFn: (id) => base44.entities.Contrato.delete(id),
     onSuccess: () => {
-      queryClient.invalidateQueries(['contratos']);
+      queryClient.invalidateQueries({ queryKey: ['contratos'] });
     },
   });
 
@@ -95,9 +96,7 @@ export default function Contratos() {
     finalizados: contratos.filter(c => c.status === 'finalizado').length,
     vencendo: contratos.filter(c => {
       if (c.status !== 'ativo' || !c.data_termino) return false;
-      const hoje = new Date();
-      const termino = new Date(c.data_termino);
-      const diasRestantes = Math.floor((termino - hoje) / (1000 * 60 * 60 * 24));
+      const diasRestantes = diasAte(c.data_termino);
       return diasRestantes > 0 && diasRestantes <= 30;
     }).length
   };
@@ -112,7 +111,7 @@ export default function Contratos() {
   };
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="w-full space-y-6 pb-12">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
@@ -274,8 +273,8 @@ export default function Contratos() {
                         <TableCell>{contrato.paciente_nome}</TableCell>
                         <TableCell>
                           <div className="text-sm">
-                            <p>Início: {contrato.data_inicio ? new Date(contrato.data_inicio).toLocaleDateString() : '-'}</p>
-                            <p className="text-slate-500">Fim: {contrato.data_termino ? new Date(contrato.data_termino).toLocaleDateString() : '-'}</p>
+                            <p>Início: {contrato.data_inicio ? paraData(contrato.data_inicio).toLocaleDateString() : '-'}</p>
+                            <p className="text-slate-500">Fim: {contrato.data_termino ? paraData(contrato.data_termino).toLocaleDateString() : '-'}</p>
                           </div>
                         </TableCell>
                         <TableCell>

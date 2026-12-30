@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Calendar, Clock, Edit, Trash2, DollarSign, Repeat, ChevronDown, ChevronUp, User } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { diasAte } from '@/lib/datas';
 
 const statusColors = {
   agendado: "bg-blue-100 text-blue-700 border-blue-200",
@@ -40,7 +41,7 @@ export default function AgendamentoPacienteCard({ paciente, agendamentos, onEdit
   );
 
   const proximoAgendamento = agendamentosOrdenados.find(
-    ag => new Date(ag.data) >= new Date() && ag.status !== 'cancelado' && ag.status !== 'concluido'
+    ag => diasAte(ag.data) >= 0 && ag.status !== 'cancelado' && ag.status !== 'concluido'
   );
 
   const totalAgendamentos = agendamentos.length;

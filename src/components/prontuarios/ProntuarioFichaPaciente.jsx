@@ -1,4 +1,5 @@
 import React from "react";
+import { ArquivoImagem } from "@/components/common/ArquivoImagem";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   User,
@@ -19,11 +20,12 @@ import {
 } from "lucide-react";
 import { format, parseISO, differenceInYears } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { paraData } from '@/lib/datas';
 
 export default function ProntuarioFichaPaciente({ paciente }) {
   const calcularIdade = () => {
     if (!paciente.data_nascimento) return null;
-    return differenceInYears(new Date(), new Date(paciente.data_nascimento));
+    return differenceInYears(new Date(), paraData(paciente.data_nascimento));
   };
 
   const idade = calcularIdade();
@@ -75,8 +77,8 @@ export default function ProntuarioFichaPaciente({ paciente }) {
         <CardContent className="p-6">
           <div className="flex items-start gap-6">
             {paciente.foto_url ? (
-              <img
-                src={paciente.foto_url}
+              <ArquivoImagem
+                caminho={paciente.foto_url}
                 alt={paciente.nome_completo}
                 className="w-32 h-32 rounded-full object-cover border-4 border-white shadow-xl"
               />
@@ -121,7 +123,7 @@ export default function ProntuarioFichaPaciente({ paciente }) {
                   <div className="flex items-center gap-2 text-slate-600">
                     <Calendar className="w-4 h-4 text-purple-600" />
                     <span className="text-sm">
-                      <strong>Nascimento:</strong> {format(new Date(paciente.data_nascimento), "dd/MM/yyyy")}
+                      <strong>Nascimento:</strong> {format(paraData(paciente.data_nascimento), "dd/MM/yyyy")}
                     </span>
                   </div>
                 )}

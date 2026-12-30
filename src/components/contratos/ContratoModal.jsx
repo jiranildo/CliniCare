@@ -20,6 +20,8 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, X } from "lucide-react";
+import { addMonths } from 'date-fns';
+import { hojeISO, paraData, paraISO } from '@/lib/datas';
 
 export default function ContratoModal({ contrato, onClose }) {
   const queryClient = useQueryClient();
@@ -32,7 +34,7 @@ export default function ContratoModal({ contrato, onClose }) {
     tipo_contrato: 'prestacao_servicos',
     titulo: '',
     descricao: '',
-    data_inicio: new Date().toISOString().split('T')[0],
+    data_inicio: hojeISO(),
     data_termino: '',
     data_assinatura: '',
     valor_mensal: 0,
@@ -80,7 +82,7 @@ export default function ContratoModal({ contrato, onClose }) {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['contratos']);
+      queryClient.invalidateQueries({ queryKey: ['contratos'] });
       onClose();
     },
   });
@@ -133,10 +135,7 @@ export default function ContratoModal({ contrato, onClose }) {
 
     let dataTermino = formData.data_termino;
     if (modelo.duracao_meses) {
-      const dataInicio = new Date(formData.data_inicio);
-      const novaDataTermino = new Date(dataInicio);
-      novaDataTermino.setMonth(novaDataTermino.getMonth() + modelo.duracao_meses);
-      dataTermino = novaDataTermino.toISOString().split('T')[0];
+      dataTermino = paraISO(addMonths(paraData(formData.data_inicio), Number(modelo.duracao_meses)));
     }
 
     setFormData({

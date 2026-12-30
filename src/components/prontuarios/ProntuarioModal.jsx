@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { hojeISO } from '@/lib/datas';
 
 export default function ProntuarioModal({ prontuario, pacientes, agendamentos, pacienteId, onClose }) {
   const queryClient = useQueryClient();
@@ -29,7 +30,7 @@ export default function ProntuarioModal({ prontuario, pacientes, agendamentos, p
     profissional_id: '',
     profissional_nome: '',
     agendamento_id: '',
-    data_anamnese: new Date().toISOString().split('T')[0],
+    data_anamnese: hojeISO(),
     queixa_principal: '',
     historico_doenca_atual: '',
     historico_medico: '',
@@ -87,9 +88,9 @@ export default function ProntuarioModal({ prontuario, pacientes, agendamentos, p
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['anamneses']);
+      queryClient.invalidateQueries({ queryKey: ['anamneses'] });
       if (pacienteId) {
-        queryClient.invalidateQueries(['anamneses', pacienteId]);
+        queryClient.invalidateQueries({ queryKey: ['anamneses', pacienteId] });
       }
       onClose();
     },

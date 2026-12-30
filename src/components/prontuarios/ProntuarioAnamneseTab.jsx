@@ -27,7 +27,7 @@ export default function ProntuarioAnamneseTab({ paciente, agendamentos }) {
   const deleteAnamnese = useMutation({
     mutationFn: (id) => base44.entities.Anamnese.delete(id),
     onSuccess: () => {
-      queryClient.invalidateQueries(['anamneses', paciente.id]);
+      queryClient.invalidateQueries({ queryKey: ['anamneses', paciente.id] });
     },
   });
 

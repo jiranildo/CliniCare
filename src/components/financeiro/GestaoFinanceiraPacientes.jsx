@@ -1,5 +1,6 @@
 
 import React, { useState } from "react";
+import { ArquivoImagem } from "@/components/common/ArquivoImagem";
 import { base44 } from "@/api/base44Client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -42,7 +43,7 @@ import {
   RefreshCw,
   ArrowUpDown
 } from "lucide-react";
-import { format, startOfMonth, endOfMonth, isPast, parseISO, isWithinInterval } from "date-fns";
+import { format, startOfMonth, endOfMonth, parseISO, isWithinInterval } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import PagamentoModal from "@/components/financeiro/PagamentoModal";
 import NotaFiscalModal from "@/components/financeiro/NotaFiscalModal";
@@ -56,6 +57,7 @@ import {
   calcularValorDevido,
   getDadosFinanceirosPacienteHelper
 } from "@/utils/financeiroUtils";
+import { hojeISO, vencimentoNesteMes } from '@/lib/datas';
 
 export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notasFiscais }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -93,7 +95,7 @@ export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notas
   const updatePagamentoMutation = useMutation({
     mutationFn: ({ id, data }) => base44.entities.Pagamento.update(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['pagamentos']);
+      queryClient.invalidateQueries({ queryKey: ['pagamentos'] });
     },
   });
 
@@ -101,9 +103,9 @@ export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notas
     await Promise.all([
       refetchEvolucoes(),
       refetchContratos(),
-      queryClient.invalidateQueries(['pagamentos']),
-      queryClient.invalidateQueries(['notas-fiscais']),
-      queryClient.invalidateQueries(['pacientes'])
+      queryClient.invalidateQueries({ queryKey: ['pagamentos'] }),
+      queryClient.invalidateQueries({ queryKey: ['notas-fiscais'] }),
+      queryClient.invalidateQueries({ queryKey: ['pacientes'] })
     ]);
   };
 
@@ -198,13 +200,14 @@ export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notas
             aValue = a.financeiro.valorCalculado;
             bValue = b.financeiro.valorCalculado;
             break;
-          case 'status':
+          case 'status': {
             // Sort by status priority? or alphabetical?
             // Let's do alphabetical for now or mapped priority
             const priority = { 'atrasado': 0, 'pendente': 1, 'pago': 2, 'sem_atendimento': 3 };
             aValue = priority[a.financeiro.statusPagamento] ?? 4;
             bValue = priority[b.financeiro.statusPagamento] ?? 4;
             break;
+          }
           default:
             return 0;
         }
@@ -241,8 +244,8 @@ export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notas
       await base44.entities.Pagamento.create({
         paciente_id: paciente.id,
         paciente_nome: paciente.nome_completo,
-        data_vencimento: new Date(hoje.getFullYear(), hoje.getMonth(), paciente.dia_vencimento || 10).toISOString().split('T')[0],
-        data_pagamento: new Date().toISOString().split('T')[0],
+        data_vencimento: vencimentoNesteMes(paciente.dia_vencimento),
+        data_pagamento: hojeISO(),
         valor: valorCalculado,
         valor_pago: valorCalculado,
         status: 'pago',
@@ -255,13 +258,13 @@ export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notas
         data: {
           ...pagamento,
           status: 'pago',
-          data_pagamento: new Date().toISOString().split('T')[0],
+          data_pagamento: hojeISO(),
           valor: valorCalculado,
           valor_pago: valorCalculado
         }
       });
     }
-    queryClient.invalidateQueries(['pagamentos']);
+    queryClient.invalidateQueries({ queryKey: ['pagamentos'] });
   };
 
   const handleInformarPagamento = (paciente, valorCalculado) => {
@@ -495,8 +498,8 @@ export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notas
                         <TableCell>
                           <div className="flex items-center gap-3">
                             {paciente.foto_url ? (
-                              <img
-                                src={paciente.foto_url}
+                              <ArquivoImagem
+                                caminho={paciente.foto_url}
                                 alt={paciente.nome_completo}
                                 className="w-10 h-10 rounded-full object-cover border-2 border-slate-200"
                               />
@@ -724,7 +727,7 @@ export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notas
           pagamento={{
             paciente_id: pacienteSelecionado.id,
             paciente_nome: pacienteSelecionado.nome_completo,
-            data_vencimento: new Date(hoje.getFullYear(), hoje.getMonth(), pacienteSelecionado.dia_vencimento || 10).toISOString().split('T')[0],
+            data_vencimento: vencimentoNesteMes(pacienteSelecionado.dia_vencimento),
             tipo: 'mensalidade',
             valor: pacienteSelecionado.valorCalculado || 0
           }}
@@ -742,7 +745,7 @@ export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notas
             paciente_id: pacienteSelecionado.id,
             paciente_nome: pacienteSelecionado.nome_completo,
             mes_referencia: format(hoje, 'yyyy-MM'),
-            data_emissao: new Date().toISOString().split('T')[0],
+            data_emissao: hojeISO(),
             valor_total: pacienteSelecionado.valorCalculado || 0,
             quantidadeConsultas: pacienteSelecionado.quantidadeConsultas || 0,
             descricaoServicos: pacienteSelecionado.descricaoServicos || ''

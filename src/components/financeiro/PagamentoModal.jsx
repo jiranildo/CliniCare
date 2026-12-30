@@ -45,7 +45,7 @@ export default function PagamentoModal({ pagamento, pacientes, onClose }) {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['pagamentos']);
+      queryClient.invalidateQueries({ queryKey: ['pagamentos'] });
       onClose();
     },
   });

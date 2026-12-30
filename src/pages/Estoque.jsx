@@ -23,7 +23,7 @@ export default function Estoque() {
   const deleteItem = useMutation({
     mutationFn: (id) => base44.entities.EstoqueItem.delete(id),
     onSuccess: () => {
-      queryClient.invalidateQueries(['estoque']);
+      queryClient.invalidateQueries({ queryKey: ['estoque'] });
     },
   });
 
@@ -68,7 +68,7 @@ export default function Estoque() {
   ];
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="w-full space-y-6 pb-12">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">

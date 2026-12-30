@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { hojeISO } from '@/lib/datas';
 
 export default function AtividadeModal({ atividade, pacientes, onClose }) {
   const queryClient = useQueryClient();
@@ -29,7 +30,7 @@ export default function AtividadeModal({ atividade, pacientes, onClose }) {
     titulo: '',
     descricao: '',
     tipo: 'outro',
-    data_inicio: new Date().toISOString().split('T')[0],
+    data_inicio: hojeISO(),
     data_conclusao: '',
     status: 'pendente',
     prioridade: 'media',
@@ -64,7 +65,7 @@ export default function AtividadeModal({ atividade, pacientes, onClose }) {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['atividades']);
+      queryClient.invalidateQueries({ queryKey: ['atividades'] });
       onClose();
     },
   });

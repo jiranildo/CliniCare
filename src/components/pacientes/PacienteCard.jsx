@@ -1,11 +1,13 @@
 import React from "react";
+import { ArquivoImagem } from "@/components/common/ArquivoImagem";
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Phone, Mail, MapPin, Edit, Trash2, Calendar, Package, CheckCircle2, AlertCircle, Clock } from "lucide-react";
-import { format, startOfMonth, endOfMonth, isPast } from "date-fns";
+import { format, startOfMonth, endOfMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { paraData, vencida } from '@/lib/datas';
 
 const statusColors = {
   ativo: "bg-green-100 text-green-700 border-green-200",
@@ -41,7 +43,7 @@ export default function PacienteCard({ paciente, onEdit, onDelete }) {
 
   const pagamentoMesAtual = pagamentos.find(p => {
     if (!p.data_vencimento) return false;
-    const dataVencimento = new Date(p.data_vencimento);
+    const dataVencimento = paraData(p.data_vencimento);
     return dataVencimento >= inicioMes && dataVencimento <= fimMes;
   });
 
@@ -52,7 +54,7 @@ export default function PacienteCard({ paciente, onEdit, onDelete }) {
   // Verificar se está atrasado
   const estaAtrasado = pagamentoMesAtual && 
     pagamentoMesAtual.status !== 'pago' && 
-    isPast(new Date(pagamentoMesAtual.data_vencimento));
+    vencida(pagamentoMesAtual.data_vencimento);
 
   return (
     <Card className="border-none shadow-lg hover:shadow-xl transition-all duration-300 overflow-hidden">
@@ -66,8 +68,8 @@ export default function PacienteCard({ paciente, onEdit, onDelete }) {
         <div className="flex justify-between items-start mb-4">
           <div className="flex items-center gap-3">
             {paciente.foto_url ? (
-              <img 
-                src={paciente.foto_url}
+              <ArquivoImagem 
+                caminho={paciente.foto_url}
                 alt={paciente.nome_completo}
                 className="w-14 h-14 rounded-full object-cover shadow-lg border-2 border-white"
               />
@@ -115,7 +117,7 @@ export default function PacienteCard({ paciente, onEdit, onDelete }) {
             <div className="flex items-center gap-2 text-slate-600">
               <Calendar className="w-4 h-4 text-purple-600" />
               <span className="text-sm">
-                {format(new Date(paciente.data_nascimento), "dd/MM/yyyy")}
+                {format(paraData(paciente.data_nascimento), "dd/MM/yyyy")}
               </span>
             </div>
           )}
@@ -191,7 +193,7 @@ export default function PacienteCard({ paciente, onEdit, onDelete }) {
 
           {estaAtrasado && (
             <div className="mt-2 text-xs text-red-600 font-medium">
-              ⚠️ Venceu em {format(new Date(pagamentoMesAtual.data_vencimento), "dd/MM/yyyy")}
+              ⚠️ Venceu em {format(paraData(pagamentoMesAtual.data_vencimento), "dd/MM/yyyy")}
             </div>
           )}
         </div>

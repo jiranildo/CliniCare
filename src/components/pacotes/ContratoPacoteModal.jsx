@@ -21,6 +21,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Info } from "lucide-react";
 import { addMonths, addDays, format } from "date-fns";
+import { hojeISO, paraData, paraISO } from '@/lib/datas';
 
 export default function ContratoPacoteModal({ pacotes, pacientes, onClose }) {
   const queryClient = useQueryClient();
@@ -33,9 +34,9 @@ export default function ContratoPacoteModal({ pacotes, pacientes, onClose }) {
     valor_total: 0,
     valor_parcela: 0,
     quantidade_parcelas: 1,
-    data_inicio: new Date().toISOString().split('T')[0],
+    data_inicio: hojeISO(),
     data_fim: '',
-    data_proximo_pagamento: new Date().toISOString().split('T')[0],
+    data_proximo_pagamento: hojeISO(),
     consultas_utilizadas: 0,
     consultas_total: 0,
     status: 'ativo',
@@ -53,8 +54,8 @@ export default function ContratoPacoteModal({ pacotes, pacientes, onClose }) {
         setPacoteSelecionado(pacote);
         
         // Calcular valores
-        const valorComDesconto = pacote.valor_base * (1 - (pacote.desconto_percentual || 0) / 100);
-        const dataInicio = new Date(formData.data_inicio);
+        const valorComDesconto = pacote.valor_total * (1 - (pacote.desconto_percentual || 0) / 100);
+        const dataInicio = paraData(formData.data_inicio);
         let dataFim = null;
         let valorParcela = valorComDesconto;
         let quantidadeParcelas = 1;
@@ -94,8 +95,8 @@ export default function ContratoPacoteModal({ pacotes, pacientes, onClose }) {
           valor_total: valorComDesconto,
           valor_parcela: valorParcela,
           quantidade_parcelas: quantidadeParcelas,
-          consultas_total: pacote.quantidade_consultas || 0,
-          data_fim: dataFim ? dataFim.toISOString().split('T')[0] : '',
+          consultas_total: pacote.quantidade_sessoes || 0,
+          data_fim: dataFim ? paraISO(dataFim) : '',
           desconto_aplicado: pacote.desconto_percentual || 0
         }));
       }
@@ -107,7 +108,7 @@ export default function ContratoPacoteModal({ pacotes, pacientes, onClose }) {
       return await base44.entities.ContratoPacote.create(data);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['contratos-pacote']);
+      queryClient.invalidateQueries({ queryKey: ['contratos-pacote'] });
       onClose();
     },
   });

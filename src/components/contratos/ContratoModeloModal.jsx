@@ -58,7 +58,7 @@ export default function ContratoModeloModal({ modelo, onClose }) {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['contrato-modelos']);
+      queryClient.invalidateQueries({ queryKey: ['contrato-modelos'] });
       onClose();
     },
   });

@@ -1,5 +1,8 @@
 
 import React, { useState, useEffect } from "react";
+import { REGRAS, validarArquivo } from "@/lib/arquivos";
+import { toast } from "@/components/ui/use-toast";
+import { ArquivoImagem } from "@/components/common/ArquivoImagem";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -43,6 +46,7 @@ import {
   Calendar,
   DollarSign
 } from "lucide-react";
+import { paraData } from '@/lib/datas';
 
 export default function PacienteModal({ paciente, onClose }) {
   const queryClient = useQueryClient();
@@ -89,7 +93,7 @@ export default function PacienteModal({ paciente, onClose }) {
     ultimo_acesso: '',
     usuario_id: ''
   });
-  const [uploadingFoto, setUploadingFoto] = useState(false);
+  const [fotoArquivo, setFotoArquivo] = useState(null);
   const [fotoPreview, setFotoPreview] = useState(paciente?.foto_url || '');
   const [enviarConviteAcesso, setEnviarConviteAcesso] = useState(false);
   const [enviandoConvite, setEnviandoConvite] = useState(false);
@@ -121,7 +125,7 @@ export default function PacienteModal({ paciente, onClose }) {
   const ehMenorDeIdade = () => {
     if (!formData.data_nascimento) return false;
     const hoje = new Date();
-    const nascimento = new Date(formData.data_nascimento);
+    const nascimento = paraData(formData.data_nascimento);
     const idade = hoje.getFullYear() - nascimento.getFullYear();
     const mesAtual = hoje.getMonth();
     const mesNascimento = nascimento.getMonth();
@@ -134,46 +138,44 @@ export default function PacienteModal({ paciente, onClose }) {
 
   const saveMutation = useMutation({
     mutationFn: async (data) => {
-      if (paciente) {
-        return await base44.entities.Paciente.update(paciente.id, data);
-      } else {
-        return await base44.entities.Paciente.create(data);
+      const salvo = paciente
+        ? await base44.entities.Paciente.update(paciente.id, data)
+        : await base44.entities.Paciente.create(data);
+      // A foto vai depois: a pasta dela depende do paciente já existir.
+      try {
+        if (fotoArquivo) {
+          const caminho = await base44.arquivos.enviar({ pacienteId: salvo.id, tipo: 'foto', file: fotoArquivo });
+          await base44.entities.Paciente.update(salvo.id, { foto_url: caminho });
+        }
+        if (paciente?.foto_url && (fotoArquivo || !data.foto_url)) await base44.arquivos.remover(paciente.foto_url);
+      } catch (error) {
+        console.error('Erro ao atualizar a foto:', error);
+        toast({ variant: 'destructive', title: 'Paciente salvo, mas a foto não foi atualizada', description: error.message });
       }
+      return salvo;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['pacientes']);
+      queryClient.invalidateQueries({ queryKey: ['pacientes'] });
       onClose();
     },
   });
 
-  const handleFotoUpload = async (e) => {
+  const handleFotoUpload = (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      alert('Por favor, selecione apenas arquivos de imagem');
-      return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      alert('A imagem deve ter no máximo 5MB');
-      return;
-    }
-
-    setUploadingFoto(true);
     try {
-      const { file_url } = await base44.integrations.Core.UploadFile({ file });
-      setFormData({ ...formData, foto_url: file_url });
-      setFotoPreview(file_url);
+      validarArquivo(file, 'foto');
     } catch (error) {
-      console.error('Erro ao fazer upload da foto:', error);
-      alert('Erro ao fazer upload da foto. Tente novamente.');
-    } finally {
-      setUploadingFoto(false);
+      toast({ variant: 'destructive', title: 'Foto não aceita', description: error.message });
+      return;
     }
+    setFotoArquivo(file);
+    setFotoPreview(URL.createObjectURL(file));
   };
 
   const handleRemoverFoto = () => {
+    setFotoArquivo(null);
     setFormData({ ...formData, foto_url: '' });
     setFotoPreview('');
   };
@@ -254,7 +256,7 @@ export default function PacienteModal({ paciente, onClose }) {
                 <div className="relative">
                   {fotoPreview ? (
                     <div className="relative w-24 h-24 rounded-full overflow-hidden border-4 border-cyan-200">
-                      <img src={fotoPreview} alt="Foto do paciente" className="w-full h-full object-cover" />
+                      <ArquivoImagem caminho={fotoPreview} alt="Foto do paciente" className="w-full h-full object-cover" />
                       <button
                         type="button"
                         onClick={handleRemoverFoto}
@@ -274,19 +276,18 @@ export default function PacienteModal({ paciente, onClose }) {
                     <div className="flex items-center gap-2 px-4 py-2 bg-cyan-50 hover:bg-cyan-100 rounded-lg border-2 border-cyan-200 transition-colors">
                       <Upload className="w-4 h-4 text-cyan-600" />
                       <span className="text-sm font-medium text-cyan-700">
-                        {uploadingFoto ? 'Enviando...' : 'Enviar Foto'}
+                        Escolher Foto
                       </span>
                     </div>
                   </Label>
                   <input
                     id="foto-upload"
                     type="file"
-                    accept="image/*"
+                    accept={REGRAS.foto.tipos.join(',')}
                     onChange={handleFotoUpload}
                     className="hidden"
-                    disabled={uploadingFoto}
                   />
-                  <p className="text-xs text-slate-500 mt-1">JPG, PNG até 5MB</p>
+                  <p className="text-xs text-slate-500 mt-1">JPG, PNG ou WebP até 5 MB. Enviada ao salvar.</p>
                 </div>
               </div>
 
@@ -757,8 +758,8 @@ export default function PacienteModal({ paciente, onClose }) {
                       <div className="flex justify-between">
                         <span className="text-slate-600">Vigência:</span>
                         <span className="font-semibold text-slate-800">
-                          {new Date(contrato.data_inicio).toLocaleDateString('pt-BR')}
-                          {contrato.data_termino && ` até ${new Date(contrato.data_termino).toLocaleDateString('pt-BR')}`}
+                          {paraData(contrato.data_inicio).toLocaleDateString('pt-BR')}
+                          {contrato.data_termino && ` até ${paraData(contrato.data_termino).toLocaleDateString('pt-BR')}`}
                         </span>
                       </div>
                     </CardContent>
@@ -785,8 +786,8 @@ export default function PacienteModal({ paciente, onClose }) {
                       <div className="flex justify-between">
                         <span className="text-slate-600">Vigência:</span>
                         <span className="font-semibold text-slate-800">
-                          {new Date(contratoAtivo.data_inicio).toLocaleDateString('pt-BR')} até {' '}
-                          {contratoAtivo.data_termino && new Date(contratoAtivo.data_termino).toLocaleDateString('pt-BR')}
+                          {paraData(contratoAtivo.data_inicio).toLocaleDateString('pt-BR')} até {' '}
+                          {contratoAtivo.data_termino && paraData(contratoAtivo.data_termino).toLocaleDateString('pt-BR')}
                         </span>
                       </div>
                     </CardContent>
@@ -878,7 +879,7 @@ export default function PacienteModal({ paciente, onClose }) {
             <Button
               type="submit"
               className="bg-gradient-to-r from-cyan-500 to-teal-500 hover:from-cyan-600 hover:to-teal-600"
-              disabled={saveMutation.isPending || uploadingFoto || enviandoConvite}
+              disabled={saveMutation.isPending || enviandoConvite}
             >
               {saveMutation.isPending || enviandoConvite ? (
                 <>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { ArquivoImagem } from "@/components/common/ArquivoImagem";
 import { base44 } from "@/api/base44Client";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,7 +9,9 @@ import { FileText, Search, Users, User, ClipboardList, Activity, Sparkles } from
 import ProntuarioFichaPaciente from "@/components/prontuarios/ProntuarioFichaPaciente";
 import ProntuarioAnamneseTab from "@/components/prontuarios/ProntuarioAnamneseTab";
 import ProntuarioEvolucoesTab from "@/components/prontuarios/ProntuarioEvolucoesTab";
+import PacienteAcessosButton from "@/components/prontuarios/PacienteAcessosButton";
 import ProntuarioRelatoriosTab from "@/components/prontuarios/ProntuarioRelatoriosTab";
+import { paraData } from '@/lib/datas';
 
 export default function Prontuarios() {
   const [searchTerm, setSearchTerm] = useState('');
@@ -74,7 +77,7 @@ export default function Prontuarios() {
     : [];
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="w-full space-y-6 pb-12">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
@@ -127,8 +130,8 @@ export default function Prontuarios() {
                     >
                       <div className="flex items-center gap-3">
                         {paciente.foto_url ? (
-                          <img
-                            src={paciente.foto_url}
+                          <ArquivoImagem
+                            caminho={paciente.foto_url}
                             alt={paciente.nome_completo}
                             className="w-10 h-10 rounded-full object-cover border border-white shadow-sm flex-shrink-0"
                           />
@@ -183,8 +186,8 @@ export default function Prontuarios() {
                 <div className="mb-6 pb-6 border-b">
                   <div className="flex items-start gap-4">
                     {pacienteSelecionado.foto_url ? (
-                      <img
-                        src={pacienteSelecionado.foto_url}
+                      <ArquivoImagem
+                        caminho={pacienteSelecionado.foto_url}
                         alt={pacienteSelecionado.nome_completo}
                         className="w-16 h-16 rounded-full object-cover border-4 border-white shadow-lg"
                       />
@@ -202,7 +205,7 @@ export default function Prontuarios() {
                           <span>CPF: {pacienteSelecionado.cpf}</span>
                         )}
                         {pacienteSelecionado.data_nascimento && (
-                          <span>• Nascimento: {new Date(pacienteSelecionado.data_nascimento).toLocaleDateString('pt-BR')}</span>
+                          <span>• Nascimento: {paraData(pacienteSelecionado.data_nascimento).toLocaleDateString('pt-BR')}</span>
                         )}
                         {pacienteSelecionado.telefone && (
                           <span>• {pacienteSelecionado.telefone}</span>
@@ -216,6 +219,7 @@ export default function Prontuarios() {
                         </div>
                       )}
                     </div>
+                    <PacienteAcessosButton key={pacienteSelecionado.id} paciente={pacienteSelecionado} />
                   </div>
                 </div>
 

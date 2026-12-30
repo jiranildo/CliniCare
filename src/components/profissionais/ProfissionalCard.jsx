@@ -3,6 +3,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Phone, Mail, Calendar, Edit, Award, Shield, User, Trash2 } from "lucide-react";
 import { format } from "date-fns";
+import { isAdminRole } from "@/lib/rbac/access-control";
+import { paraData } from '@/lib/datas';
 
 const roleColors = {
   admin: "bg-purple-100 text-purple-700 border-purple-200",
@@ -36,8 +38,9 @@ export default function ProfissionalCard({ profissional, onEdit, onDelete, isCur
   // Priority: role explicitly set -> type -> fallback to user
   let displayKey = 'user';
 
-  if (profissional.role && roleLabels[profissional.role]) {
-    displayKey = profissional.role;
+  const roleKey = isAdminRole(profissional.role) ? 'admin' : profissional.role?.toLowerCase();
+  if (roleKey && roleLabels[roleKey]) {
+    displayKey = roleKey;
   } else if (profissional.tipo_profissional && roleLabels[profissional.tipo_profissional]) {
     displayKey = profissional.tipo_profissional;
   }
@@ -110,7 +113,7 @@ export default function ProfissionalCard({ profissional, onEdit, onDelete, isCur
             <div className="flex items-center gap-2 text-slate-600">
               <Calendar className="w-4 h-4 text-blue-600" />
               <span className="text-sm">
-                {format(new Date(profissional.data_nascimento), "dd/MM/yyyy")}
+                {format(paraData(profissional.data_nascimento), "dd/MM/yyyy")}
               </span>
             </div>
           )}

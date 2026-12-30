@@ -6,6 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { FileText, DollarSign, Calendar, CheckCircle2, Clock, AlertCircle } from "lucide-react";
+import { paraData } from '@/lib/datas';
 
 export default function HistoricoFinanceiroModal({ paciente, pagamentos, notasFiscais, onClose }) {
     const pagamentosPaciente = pagamentos.filter(p => p.paciente_id === paciente.id);
@@ -64,11 +65,11 @@ export default function HistoricoFinanceiroModal({ paciente, pagamentos, notasFi
                                             <TableCell>
                                                 <div className="flex items-center gap-2">
                                                     <Calendar className="w-4 h-4 text-slate-400" />
-                                                    {p.data_vencimento ? format(new Date(p.data_vencimento), 'dd/MM/yyyy') : '-'}
+                                                    {p.data_vencimento ? format(paraData(p.data_vencimento), 'dd/MM/yyyy') : '-'}
                                                 </div>
                                             </TableCell>
                                             <TableCell>
-                                                {p.data_pagamento ? format(new Date(p.data_pagamento), 'dd/MM/yyyy') : '-'}
+                                                {p.data_pagamento ? format(paraData(p.data_pagamento), 'dd/MM/yyyy') : '-'}
                                             </TableCell>
                                             <TableCell className="font-medium">
                                                 R$ {Number(p.valor).toFixed(2)}
@@ -106,7 +107,7 @@ export default function HistoricoFinanceiroModal({ paciente, pagamentos, notasFi
                                         <TableRow key={n.id}>
                                             <TableCell className="font-mono">{n.numero_nota || 'S/N'}</TableCell>
                                             <TableCell>
-                                                {n.data_emissao ? format(new Date(n.data_emissao), 'dd/MM/yyyy') : '-'}
+                                                {n.data_emissao ? format(paraData(n.data_emissao), 'dd/MM/yyyy') : '-'}
                                             </TableCell>
                                             <TableCell>{n.mes_referencia}</TableCell>
                                             <TableCell className="font-medium">

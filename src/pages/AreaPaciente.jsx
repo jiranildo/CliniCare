@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { ArquivoImagem } from "@/components/common/ArquivoImagem";
 import { base44 } from "@/api/base44Client";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,8 +24,9 @@ import {
   Search,
   ArrowRight
 } from "lucide-react";
-import { format, parseISO, isFuture, isToday, isPast } from "date-fns";
+import { format, parseISO, isFuture, isToday } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { paraData, vencida } from '@/lib/datas';
 
 export default function AreaPaciente() {
   const [user, setUser] = useState(null);
@@ -153,8 +155,8 @@ export default function AreaPaciente() {
     );
 
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-teal-50/20 p-6">
-        <div className="max-w-6xl mx-auto space-y-6">
+      <div className="w-full">
+        <div className="w-full space-y-6 pb-12">
           <div>
             <h1 className="text-3xl font-bold text-slate-800">
               Selecione um Paciente 👤
@@ -190,8 +192,8 @@ export default function AreaPaciente() {
                       className="flex items-center gap-4 p-4 bg-slate-50 rounded-lg border hover:border-cyan-500 hover:shadow-md transition-all cursor-pointer group"
                     >
                       {p.foto_url ? (
-                        <img
-                          src={p.foto_url}
+                        <ArquivoImagem
+                          caminho={p.foto_url}
                           alt={p.nome_completo}
                           className="w-16 h-16 rounded-full object-cover border-2 border-white shadow-md"
                         />
@@ -227,7 +229,7 @@ export default function AreaPaciente() {
 
   if (!user || !paciente) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-blue-50/30 to-teal-50/20">
+      <div className="min-h-[60vh] flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-cyan-600 mx-auto mb-4"></div>
           <p className="text-slate-600">Carregando seus dados...</p>
@@ -277,8 +279,8 @@ export default function AreaPaciente() {
   ];
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-teal-50/20 p-6">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="w-full">
+      <div className="w-full space-y-6 pb-12">
         {/* Header */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
@@ -328,8 +330,8 @@ export default function AreaPaciente() {
           <CardContent className="p-6">
             <div className="flex flex-col md:flex-row gap-6">
               {paciente.foto_url ? (
-                <img
-                  src={paciente.foto_url}
+                <ArquivoImagem
+                  caminho={paciente.foto_url}
                   alt={paciente.nome_completo}
                   className="w-24 h-24 rounded-full object-cover border-4 border-white shadow-lg"
                 />
@@ -447,8 +449,8 @@ export default function AreaPaciente() {
                   <div className="bg-white p-3 rounded-lg">
                     <p className="text-xs text-slate-500">Vigência</p>
                     <p className="text-sm font-semibold text-slate-800">
-                      {contrato.data_inicio && format(new Date(contrato.data_inicio), "dd/MM/yyyy")}
-                      {contrato.data_termino && ` - ${format(new Date(contrato.data_termino), "dd/MM/yyyy")}`}
+                      {contrato.data_inicio && format(paraData(contrato.data_inicio), "dd/MM/yyyy")}
+                      {contrato.data_termino && ` - ${format(paraData(contrato.data_termino), "dd/MM/yyyy")}`}
                     </p>
                   </div>
                 </div>
@@ -536,11 +538,11 @@ export default function AreaPaciente() {
                         R$ {(pagamento.valor || 0).toFixed(2)}
                       </p>
                       <p className="text-sm text-slate-600">
-                        Vencimento: {format(new Date(pagamento.data_vencimento), "dd/MM/yyyy")}
+                        Vencimento: {format(paraData(pagamento.data_vencimento), "dd/MM/yyyy")}
                       </p>
                     </div>
                     <div>
-                      {isPast(new Date(pagamento.data_vencimento)) ? (
+                      {vencida(pagamento.data_vencimento) ? (
                         <span className="px-3 py-1 bg-red-100 text-red-700 rounded-full text-xs font-semibold">
                           Atrasado
                         </span>

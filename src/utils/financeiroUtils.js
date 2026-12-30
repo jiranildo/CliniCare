@@ -1,4 +1,5 @@
-import { startOfMonth, endOfMonth, isWithinInterval, parseISO, isPast, format } from "date-fns";
+import { startOfMonth, endOfMonth, isWithinInterval, parseISO, format } from "date-fns";
+import { vencida } from '@/lib/datas';
 
 /**
  * Retorna o valor mensal do contrato ativo do paciente
@@ -137,7 +138,7 @@ export const getDadosFinanceirosPacienteHelper = (paciente, contratos, evolucoes
     );
 
     const jaFoiPago = pagamentoMes?.status === 'pago';
-    const estaAtrasado = pagamentoMes && pagamentoMes.status !== 'pago' && isPast(parseISO(pagamentoMes.data_vencimento));
+    const estaAtrasado = pagamentoMes && pagamentoMes.status !== 'pago' && vencida(pagamentoMes.data_vencimento);
 
     // Status de Pagamento Unificado
     let statusPagamento = 'pendente';

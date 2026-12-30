@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from "react";
+import { ArquivoImagem } from "@/components/common/ArquivoImagem";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
@@ -75,6 +76,7 @@ import {
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import AgendamentoModal from "@/components/agendamentos/AgendamentoModal";
+import { hojeISO } from '@/lib/datas';
 
 export default function Agenda() {
   const [periodoAtual, setPeriodoAtual] = useState(new Date());
@@ -103,16 +105,8 @@ export default function Agenda() {
   });
 
   const { data: profissionais = [] } = useQuery({
-    queryKey: ['profissionais'],
-    queryFn: async () => {
-      try {
-        const users = await base44.entities.User.list();
-        return users.filter(u => u.role === 'profissional_saude' || u.role === 'admin');
-      } catch (error) {
-        console.error("Error loading professionals:", error);
-        return [];
-      }
-    },
+    queryKey: ['profissionais-agenda'],
+    queryFn: () => base44.acessos.profissionaisDaAgenda(),
   });
 
   const { data: pagamentos = [] } = useQuery({
@@ -128,14 +122,14 @@ export default function Agenda() {
   const createAgendamento = useMutation({
     mutationFn: (data) => base44.entities.Agendamento.create(data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['agendamentos']);
+      queryClient.invalidateQueries({ queryKey: ['agendamentos'] });
     },
   });
 
   const updateAgendamento = useMutation({
     mutationFn: ({ id, data }) => base44.entities.Agendamento.update(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['agendamentos']);
+      queryClient.invalidateQueries({ queryKey: ['agendamentos'] });
     },
   });
 
@@ -147,42 +141,42 @@ export default function Agenda() {
       return await Promise.all(promises);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['agendamentos']);
+      queryClient.invalidateQueries({ queryKey: ['agendamentos'] });
     },
   });
 
   const deleteAgendamento = useMutation({
     mutationFn: (id) => base44.entities.Agendamento.delete(id),
     onSuccess: () => {
-      queryClient.invalidateQueries(['agendamentos']);
+      queryClient.invalidateQueries({ queryKey: ['agendamentos'] });
     },
   });
 
   const createPagamento = useMutation({
     mutationFn: (data) => base44.entities.Pagamento.create(data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['pagamentos']);
+      queryClient.invalidateQueries({ queryKey: ['pagamentos'] });
     },
   });
 
   const updatePagamento = useMutation({
     mutationFn: ({ id, data }) => base44.entities.Pagamento.update(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['pagamentos']);
+      queryClient.invalidateQueries({ queryKey: ['pagamentos'] });
     },
   });
 
   const createNotaFiscalMutation = useMutation({
     mutationFn: (data) => base44.entities.NotaFiscal.create(data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['notas-fiscais']);
+      queryClient.invalidateQueries({ queryKey: ['notas-fiscais'] });
     },
   });
 
   const updateNotaFiscalMutation = useMutation({
     mutationFn: ({ id, data }) => base44.entities.NotaFiscal.update(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['notas-fiscais']);
+      queryClient.invalidateQueries({ queryKey: ['notas-fiscais'] });
     },
   });
 
@@ -293,7 +287,7 @@ export default function Agenda() {
     const agendamentosConflitantes = agendamentos.filter(ag => {
       if (ag.id === agendamentoIdIgnorar) return false;
       if (!ag.data || ag.data !== novaData) return false;
-      if (profissionalId && ag.profissional_id !== professionalId) return false;
+      if (profissionalId && ag.profissional_id !== profissionalId) return false;
 
       const [horaAg, minAg] = ag.horario.split(':').map(Number);
       const [horaNovo, minNovo] = novoHorario.split(':').map(Number);
@@ -563,7 +557,7 @@ export default function Agenda() {
           ...pagamento,
           status: 'pago',
           valor_pago: pagamento.valor,
-          data_pagamento: new Date().toISOString().split('T')[0]
+          data_pagamento: hojeISO()
         }
       });
     } else {
@@ -573,7 +567,7 @@ export default function Agenda() {
         paciente_nome: agendamento.paciente_nome,
         valor: agendamento.valor || 0,
         valor_pago: agendamento.valor || 0,
-        data_pagamento: new Date().toISOString().split('T')[0],
+        data_pagamento: hojeISO(),
         data_vencimento: agendamento.data,
         status: 'pago',
         tipo: 'consulta',
@@ -593,7 +587,7 @@ export default function Agenda() {
           status: novoStatus,
           ...(novoStatus === 'pago' && {
             valor_pago: pagamento.valor,
-            data_pagamento: new Date().toISOString().split('T')[0]
+            data_pagamento: hojeISO()
           })
         }
       });
@@ -604,7 +598,7 @@ export default function Agenda() {
         paciente_nome: agendamento.paciente_nome,
         valor: agendamento.valor || 0,
         valor_pago: novoStatus === 'pago' ? (agendamento.valor || 0) : 0,
-        data_pagamento: novoStatus === 'pago' ? new Date().toISOString().split('T')[0] : null,
+        data_pagamento: novoStatus === 'pago' ? hojeISO() : null,
         data_vencimento: agendamento.data,
         status: novoStatus,
         tipo: 'consulta',
@@ -626,7 +620,7 @@ export default function Agenda() {
       paciente_id: agendamento.paciente_id,
       paciente_nome: agendamento.paciente_nome,
       mes_referencia: mesRef,
-      data_emissao: new Date().toISOString().split('T')[0],
+      data_emissao: hojeISO(),
       valor_total: agendamento.valor || 0,
       quantidade_consultas: 1,
       descricao_servicos: `Consulta - ${agendamento.tipo_consulta}`,
@@ -786,8 +780,8 @@ export default function Agenda() {
                                 <div className="flex items-center justify-between gap-1.5 mb-1">
                                   <div className="flex items-center gap-2 flex-1 min-w-0">
                                     {paciente?.foto_url ? (
-                                      <img 
-                                        src={paciente.foto_url}
+                                      <ArquivoImagem 
+                                        caminho={paciente.foto_url}
                                         alt={agendamento.paciente_nome}
                                         className="w-7 h-7 rounded-full object-cover border border-white shadow-sm flex-shrink-0"
                                       />
@@ -1197,8 +1191,8 @@ export default function Agenda() {
                             >
                               <div className="flex items-center gap-1">
                                 {paciente?.foto_url ? (
-                                  <img
-                                    src={paciente.foto_url}
+                                  <ArquivoImagem
+                                    caminho={paciente.foto_url}
                                     alt={agendamento.paciente_nome}
                                     className="w-3 h-3 rounded-full object-cover flex-shrink-0"
                                   />
@@ -1236,12 +1230,14 @@ export default function Agenda() {
   };
 
   return (
-    <div className="h-screen flex flex-col bg-slate-50">
-      <div className="bg-white border-b border-slate-200 px-6 py-4">
-        <div className="flex items-center justify-between mb-4">
+    <div className="w-full flex flex-col gap-4 pb-8">
+      <div className="bg-white border border-slate-200/80 rounded-2xl p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
           <div className="flex items-center gap-4">
-            <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-              <Calendar className="w-7 h-7 text-cyan-600" />
+            <h1 className="text-base font-extrabold uppercase tracking-tight text-slate-900 flex items-center gap-2.5">
+              <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#1B365D] to-sky-700 text-white flex items-center justify-center shadow-sm">
+                <Calendar className="w-5 h-5" />
+              </span>
               Agenda
             </h1>
 
