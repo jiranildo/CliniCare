@@ -36,6 +36,11 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import ReactMarkdown from "react-markdown";
 import html2pdf from 'html2pdf.js';
+import { toast } from "@/components/ui/use-toast";
+import { REGRAS } from "@/lib/arquivos";
+import { escaparHtml, idadeEmAnos } from "@/lib/ia-privacidade";
+import { paraData } from '@/lib/datas';
+import { fichaEmTexto } from '@/lib/modulos/especialidades';
 
 export default function ProntuarioRelatoriosTab({ paciente, anamneses, evolucoes }) {
   const [tipoRelatorio, setTipoRelatorio] = useState('resumo');
@@ -67,21 +72,19 @@ export default function ProntuarioRelatoriosTab({ paciente, anamneses, evolucoes
     queryFn: () => base44.entities.RelatorioGerado.filter({ paciente_id: paciente.id }, '-created_at'),
   });
 
-  const updatePaciente = useMutation({
-    mutationFn: async ({ id, data }) => {
-      return await base44.entities.Paciente.update(id, data);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries(['pacientes']);
-    },
+  const { data: arquivos = [] } = useQuery({
+    queryKey: ['paciente-arquivos', paciente.id],
+    queryFn: () => base44.entities.PacienteArquivo.filter({ paciente_id: paciente.id }, '-created_at'),
   });
+  const recarregarArquivos = () =>
+    queryClient.invalidateQueries({ queryKey: ['paciente-arquivos', paciente.id] });
 
   const saveRelatorio = useMutation({
     mutationFn: async (relatorioData) => {
       return await base44.entities.RelatorioGerado.create(relatorioData);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['relatorios_gerados', paciente.id]);
+      queryClient.invalidateQueries({ queryKey: ['relatorios_gerados', paciente.id] });
     }
   });
 
@@ -112,54 +115,58 @@ export default function ProntuarioRelatoriosTab({ paciente, anamneses, evolucoes
     }
   };
 
-  const handleArquivoUpload = async (e) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-
-    setUploadingArquivo(true);
+  const enviarArquivo = async (file) => {
+    const caminho = await base44.arquivos.enviar({ pacienteId: paciente.id, tipo: 'prontuario', file });
     try {
-      const uploadPromises = files.map(async (file) => {
-        const { file_url } = await base44.integrations.Core.UploadFile({ file });
-        return {
-          nome: file.name,
-          url: file_url,
-          tipo: file.type,
-          data_upload: new Date().toISOString(),
-          tamanho: file.size
-        };
+      await base44.entities.PacienteArquivo.create({
+        paciente_id: paciente.id,
+        nome: file.name,
+        caminho,
+        tipo: file.type,
+        tamanho: file.size
       });
-
-      const novosArquivos = await Promise.all(uploadPromises);
-
-      const arquivosAtualizados = [
-        ...(paciente.arquivos || []),
-        ...novosArquivos
-      ];
-
-      await updatePaciente.mutateAsync({
-        id: paciente.id,
-        data: { ...paciente, arquivos: arquivosAtualizados }
-      });
-
-      alert('Arquivo(s) enviado(s) com sucesso!');
     } catch (error) {
-      console.error('Erro ao fazer upload:', error);
-      alert('Erro ao fazer upload do arquivo. Tente novamente.');
-    } finally {
-      setUploadingArquivo(false);
-      e.target.value = '';
+      await base44.arquivos.remover(caminho).catch(() => {});
+      throw error;
     }
   };
 
-  const handleRemoverArquivo = async (indexRemover) => {
+  const handleArquivoUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    setUploadingArquivo(true);
+    const resultados = await Promise.allSettled(files.map(enviarArquivo));
+    setUploadingArquivo(false);
+    recarregarArquivos();
+
+    const falhas = resultados.filter((r) => r.status === 'rejected');
+    if (falhas.length > 0) {
+      toast({
+        variant: 'destructive',
+        title: `${falhas.length} de ${files.length} arquivo(s) não enviado(s)`,
+        description: falhas[0].reason?.message
+      });
+    } else {
+      toast({ title: 'Arquivo(s) enviado(s)' });
+    }
+  };
+
+  const handleAbrirArquivo = (arquivo) =>
+    base44.arquivos.abrir(arquivo.caminho).catch((error) =>
+      toast({ variant: 'destructive', title: 'Erro ao abrir', description: error.message }));
+
+  const handleRemoverArquivo = async (arquivo) => {
     if (!confirm('Tem certeza que deseja remover este arquivo?')) return;
-
-    const arquivosAtualizados = (paciente.arquivos || []).filter((_, index) => index !== indexRemover);
-
-    await updatePaciente.mutateAsync({
-      id: paciente.id,
-      data: { ...paciente, arquivos: arquivosAtualizados }
-    });
+    try {
+      await base44.arquivos.remover(arquivo.caminho);
+      await base44.entities.PacienteArquivo.delete(arquivo.id);
+      setArquivosSelecionados((atuais) => atuais.filter((a) => a.id !== arquivo.id));
+    } catch (error) {
+      toast({ variant: 'destructive', title: 'Erro ao remover', description: error.message });
+    }
+    recarregarArquivos();
   };
 
   const handleGerarRelatorio = async () => {
@@ -168,13 +175,8 @@ export default function ProntuarioRelatoriosTab({ paciente, anamneses, evolucoes
       const contextoFichaPaciente = `
 ## FICHA DO PACIENTE
 
-**Nome:** ${paciente.nome_completo}
-**CPF:** ${paciente.cpf || 'Não informado'}
-**Data de Nascimento:** ${paciente.data_nascimento ? format(new Date(paciente.data_nascimento), "dd/MM/yyyy") : 'Não informado'}
-**Telefone:** ${paciente.telefone}
-**Email:** ${paciente.email || 'Não informado'}
-**Endereço:** ${paciente.endereco || 'Não informado'}, ${paciente.cidade || ''} - ${paciente.estado || ''}
-**Convênio:** ${paciente.convenio || 'Particular'}
+**Nome:** [PACIENTE]
+**Idade:** ${idadeEmAnos(paciente.data_nascimento) ?? 'Não informada'}
 ${paciente.observacoes ? `\n**Observações Gerais:** ${paciente.observacoes}` : ''}
 `;
 
@@ -182,9 +184,8 @@ ${paciente.observacoes ? `\n**Observações Gerais:** ${paciente.observacoes}` :
 ## ANAMNESES
 
 ${anamneses.map((a, idx) => `
-### Anamnese ${idx + 1} - ${a.data_anamnese ? format(new Date(a.data_anamnese), "dd/MM/yyyy") : 'Data não informada'}
+### Anamnese ${idx + 1} - ${a.data_anamnese ? format(paraData(a.data_anamnese), "dd/MM/yyyy") : 'Data não informada'}
 
-**Profissional:** ${a.profissional_nome}
 **Queixa Principal:** ${a.queixa_principal || 'Não informado'}
 **História da Doença Atual:** ${a.historico_doenca_atual || 'Não informado'}
 **Histórico Médico:** ${a.historico_medico || 'Não informado'}
@@ -198,6 +199,7 @@ ${anamneses.map((a, idx) => `
 **Hipótese Diagnóstica:** ${a.hipotese_diagnostica || 'Não informado'}
 **Conduta:** ${a.conduta || 'Não informado'}
 **Prescrição:** ${a.prescricao || 'Nenhuma'}
+${fichaEmTexto(a.ficha)}
 `).join('\n---\n')}
 ` : '';
 
@@ -205,9 +207,8 @@ ${anamneses.map((a, idx) => `
 ## ATENDIMENTOS CLÍNICOS
 
 ${evolucoes.map((e, idx) => `
-### Atendimento ${idx + 1} - ${e.data_atendimento ? format(new Date(e.data_atendimento), "dd/MM/yyyy") : 'Data não informada'}
+### Atendimento ${idx + 1} - ${e.data_atendimento ? format(paraData(e.data_atendimento), "dd/MM/yyyy") : 'Data não informada'}
 
-**Profissional:** ${e.profissional_nome}
 **Tipo de Atendimento:** ${e.tipo_atendimento}
 **Queixa:** ${e.queixa || 'Não informado'}
 **Descrição do Atendimento:** ${e.evolucao || 'Não informado'}
@@ -222,14 +223,15 @@ ${evolucoes.map((e, idx) => `
 **Conduta:** ${e.conduta || 'Não informado'}
 **Prescrição:** ${e.prescricao || 'Nenhuma'}
 **Retorno:** ${e.retorno_em || 'Não agendado'}
+${fichaEmTexto(e.ficha)}
 `).join('\n---\n')}
 ` : '';
 
-      const contextoArquivos = paciente.arquivos && paciente.arquivos.length > 0 ? `
+      const contextoArquivos = arquivos.length > 0 ? `
 ## ARQUIVOS ANEXADOS
 
-Total de arquivos: ${paciente.arquivos.length}
-${paciente.arquivos.map((a, idx) => `${idx + 1}. ${a.nome} (${a.tipo}) - Enviado em ${a.data_upload ? format(new Date(a.data_upload), "dd/MM/yyyy HH:mm", { locale: ptBR }) : 'Data desconhecida'}`).join('\n')}
+Total de arquivos: ${arquivos.length}
+${arquivos.map((a, idx) => `${idx + 1}. ${a.nome} (${a.tipo}) - Enviado em ${a.created_at ? format(new Date(a.created_at), "dd/MM/yyyy HH:mm", { locale: ptBR }) : 'Data desconhecida'}`).join('\n')}
 
 **Nota:** Os arquivos foram anexados ao prontuário mas não podem ser analisados diretamente. Considere os nomes dos arquivos para contexto adicional.
 ` : '';
@@ -312,7 +314,7 @@ Use linguagem formal e objetiva, adequada para fins legais.`,
         ? `\n\n## ARQUIVOS SELECIONADOS PARA ANÁLISE\n\n${arquivosSelecionados.map(a => `- ${a.nome}`).join('\n')}\n`
         : '';
 
-      const promptCompleto = `Você é um assistente médico especializado em elaboração de relatórios clínicos.
+      const promptCompleto = `Você apoia um profissional da área de ${currentUser?.especialidade || 'saúde'} na elaboração de relatórios clínicos.
 
 ${contextoFichaPaciente}
 
@@ -335,19 +337,15 @@ ${instrucoesPorTipo[tipoRelatorio]}
 - Seja profissional e técnico
 - Baseie-se APENAS nas informações fornecidas
 - Se alguma informação importante estiver faltando, mencione isso
-- Use terminologia médica apropriada
+- Use a terminologia da área do profissional
 - Organize o relatório de forma clara e lógica
 - Inclua data e hora da geração no final
 
 Gere o relatório agora:`;
 
-      const fileUrls = arquivosSelecionados.length > 0
-        ? arquivosSelecionados.map(a => a.url)
-        : undefined;
-
       const response = await base44.integrations.Core.InvokeLLM({
         prompt: promptCompleto,
-        file_urls: fileUrls
+        paciente
       });
 
       const novoRelatorio = {
@@ -380,7 +378,7 @@ Gere o relatório agora:`;
       setShowVisualizacao(true);
     } catch (error) {
       console.error('Erro ao gerar relatório:', error);
-      alert('Erro ao gerar relatório. Tente novamente.');
+      toast({ variant: 'destructive', title: 'Erro ao gerar relatório', description: error.message });
     } finally {
       setGerandoRelatorio(false);
     }
@@ -407,7 +405,7 @@ Gere o relatório agora:`;
         <style>body { font-family: Arial, sans-serif; padding: 20px; line-height: 1.6; }</style>
       </head>
       <body>
-        ${conteudo.replace(/\n/g, '<br>').replace(/\*\*(.*?)\*\*/g, '<b>$1</b>').replace(/# (.*?)(<br>|$)/g, '<h1>$1</h1>').replace(/## (.*?)(<br>|$)/g, '<h2>$1</h2>')}
+        ${escaparHtml(conteudo).replace(/\n/g, '<br>').replace(/\*\*(.*?)\*\*/g, '<b>$1</b>').replace(/# (.*?)(<br>|$)/g, '<h1>$1</h1>').replace(/## (.*?)(<br>|$)/g, '<h2>$1</h2>')}
       </body>
       </html>
       `;
@@ -457,7 +455,7 @@ Data: ${format(new Date(relatorioAtual.data_geracao || relatorioAtual.created_at
       printWindow.document.write(`
             <html>
             <head>
-                <title>${filenameBase}</title>
+                <title>${escaparHtml(filenameBase)}</title>
                 <style>
                     body { font-family: Arial, sans-serif; padding: 40px; line-height: 1.6; max-width: 800px; margin: 0 auto; }
                     h1 { border-bottom: 2px solid #333; padding-bottom: 10px; }
@@ -466,12 +464,12 @@ Data: ${format(new Date(relatorioAtual.data_geracao || relatorioAtual.created_at
                 </style>
             </head>
             <body>
-                <h1>${relatorioAtual.tipoLabel || relatorioAtual.metadata?.tipo_label}</h1>
+                <h1>${escaparHtml(relatorioAtual.tipoLabel || relatorioAtual.metadata?.tipo_label)}</h1>
                 <div class="header">
-                    <strong>Paciente:</strong> ${relatorioAtual.paciente_nome || relatorioAtual.metadata?.paciente_nome}<br>
+                    <strong>Paciente:</strong> ${escaparHtml(relatorioAtual.paciente_nome || relatorioAtual.metadata?.paciente_nome)}<br>
                     <strong>Data:</strong> ${format(new Date(relatorioAtual.data_geracao || relatorioAtual.created_at || new Date()), "dd/MM/yyyy HH:mm")}
                 </div>
-                <div class="content">${relatorioAtual.conteudo.replace(/\n/g, '<br>')}</div>
+                <div class="content">${escaparHtml(relatorioAtual.conteudo).replace(/\n/g, '<br>')}</div>
                 <script>
                     window.onload = function() { window.print(); window.close(); }
                 </script>
@@ -531,6 +529,7 @@ Data: ${format(new Date(relatorioAtual.data_geracao || relatorioAtual.created_at
                   type="file"
                   id="arquivo-upload"
                   multiple
+                  accept={REGRAS.prontuario.tipos.join(',')}
                   onChange={handleArquivoUpload}
                   className="hidden"
                   disabled={uploadingArquivo}
@@ -554,7 +553,7 @@ Data: ${format(new Date(relatorioAtual.data_geracao || relatorioAtual.created_at
                 </label>
               </div>
               <p className="text-xs text-slate-500">
-                {paciente.arquivos?.length || 0} arquivo(s) anexado(s)
+                {arquivos.length} arquivo(s) anexado(s)
               </p>
             </div>
           </div>
@@ -610,8 +609,8 @@ Data: ${format(new Date(relatorioAtual.data_geracao || relatorioAtual.created_at
               <span>Atendimentos ({evolucoes?.length || 0})</span>
             </div>
             <div className="flex items-center gap-2">
-              <div className={`w-3 h-3 rounded-full ${paciente.arquivos?.length > 0 ? 'bg-green-500' : 'bg-amber-500'}`} />
-              <span>Arquivos ({paciente.arquivos?.length || 0})</span>
+              <div className={`w-3 h-3 rounded-full ${arquivos.length > 0 ? 'bg-green-500' : 'bg-amber-500'}`} />
+              <span>Arquivos ({arquivos.length})</span>
             </div>
           </div>
           <p className="text-xs text-slate-500 mt-3">
@@ -657,31 +656,31 @@ Data: ${format(new Date(relatorioAtual.data_geracao || relatorioAtual.created_at
         </Card>
       )}
 
-      {paciente.arquivos && paciente.arquivos.length > 0 && (
+      {arquivos.length > 0 && (
         <Card className="border-none shadow-lg">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <File className="w-5 h-5 text-cyan-600" />
-              Arquivos Anexados ({paciente.arquivos.length})
+              Arquivos Anexados ({arquivos.length})
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
-              {paciente.arquivos.map((arquivo, index) => (
+              {arquivos.map((arquivo) => (
                 <div
-                  key={index}
+                  key={arquivo.id}
                   className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border hover:shadow-md transition-all"
                 >
                   <div className="flex items-center gap-3 flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <input
                         type="checkbox"
-                        checked={arquivosSelecionados.some(a => a.url === arquivo.url)}
+                        checked={arquivosSelecionados.some(a => a.id === arquivo.id)}
                         onChange={(e) => {
                           if (e.target.checked) {
                             setArquivosSelecionados([...arquivosSelecionados, arquivo]);
                           } else {
-                            setArquivosSelecionados(arquivosSelecionados.filter(a => a.url !== arquivo.url));
+                            setArquivosSelecionados(arquivosSelecionados.filter(a => a.id !== arquivo.id));
                           }
                         }}
                         className="w-4 h-4"
@@ -691,7 +690,7 @@ Data: ${format(new Date(relatorioAtual.data_geracao || relatorioAtual.created_at
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-sm truncate">{arquivo.nome}</p>
                       <p className="text-xs text-slate-500">
-                        {arquivo.data_upload && format(new Date(arquivo.data_upload), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
+                        {arquivo.created_at && format(new Date(arquivo.created_at), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
                         {arquivo.tamanho && ` • ${(arquivo.tamanho / 1024).toFixed(2)} KB`}
                       </p>
                     </div>
@@ -700,14 +699,14 @@ Data: ${format(new Date(relatorioAtual.data_geracao || relatorioAtual.created_at
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => window.open(arquivo.url, '_blank')}
+                      onClick={() => handleAbrirArquivo(arquivo)}
                     >
                       <Eye className="w-4 h-4" />
                     </Button>
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => handleRemoverArquivo(index)}
+                      onClick={() => handleRemoverArquivo(arquivo)}
                       className="text-red-600 hover:bg-red-50"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -719,7 +718,7 @@ Data: ${format(new Date(relatorioAtual.data_geracao || relatorioAtual.created_at
             {arquivosSelecionados.length > 0 && (
               <div className="mt-4 p-3 bg-blue-50 rounded-lg border border-blue-200">
                 <p className="text-sm text-blue-800">
-                  ✓ {arquivosSelecionados.length} arquivo(s) selecionado(s) para incluir no contexto da IA
+                  ✓ {arquivosSelecionados.length} arquivo(s) selecionado(s) para citar no relatório (só o nome vai para a IA)
                 </p>
               </div>
             )}
@@ -758,7 +757,7 @@ Data: ${format(new Date(relatorioAtual.data_geracao || relatorioAtual.created_at
                       <div>
                         <span className="font-medium">Arquivos incluídos:</span>
                         <ul className="list-disc list-inside ml-2 text-slate-600">
-                          {(relatorioAtual.arquivos_incluidos || relatorioAtual.metadata?.arquivos_incluidos).map((nome, idx) => (
+                          {(relatorioAtual.arquivos_incluidos || relatorioAtual.metadata?.arquivos_incluidos || []).map((nome, idx) => (
                             <li key={idx}>{nome}</li>
                           ))}
                         </ul>
@@ -768,7 +767,7 @@ Data: ${format(new Date(relatorioAtual.data_geracao || relatorioAtual.created_at
                 </div>
 
                 <div className="prose prose-sm max-w-none bg-white p-6 rounded-lg border">
-                  <ReactMarkdown>{relatorioAtual.conteudo}</ReactMarkdown>
+                  <ReactMarkdown disallowedElements={['img']}>{relatorioAtual.conteudo}</ReactMarkdown>
                 </div>
               </div>
 

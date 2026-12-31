@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Calendar, Clock, Edit, Trash2, DollarSign, Repeat, User } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { OrigemAgendamento } from "@/components/agendamentos/OrigemAgendamento";
 
 const statusColors = {
   agendado: "bg-blue-100 text-blue-700 border-blue-200",
@@ -73,7 +74,7 @@ export default function AgendamentoLista({ agendamentos, onEdit, onDelete }) {
                   <td className="p-4">
                     <div className="flex items-center gap-2 text-slate-700">
                       <User className="w-4 h-4 text-slate-400" />
-                      <span className="text-sm">{agendamento.profissional_nome}</span>
+                      <span className="text-sm">{agendamento.profissional_nome || 'Qualquer profissional'}</span>
                     </div>
                   </td>
                   <td className="p-4">
@@ -113,6 +114,7 @@ export default function AgendamentoLista({ agendamentos, onEdit, onDelete }) {
                           </span>
                         </div>
                       )}
+                      <OrigemAgendamento agendamento={agendamento} />
                       {agendamento.observacoes && (
                         <p className="text-xs text-slate-500 line-clamp-1 max-w-xs">
                           {agendamento.observacoes}

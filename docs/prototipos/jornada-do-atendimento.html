@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jornada do atendimento</title>
+<style>
+:root{--navy:#1B365D;--fundo:#0a1628;--claro:#e1e9f5;--ouro:#C5A059;--ourobg:#f5ecd8;--bg:#f8fafc;--card:#fff;--linha:#e2e8f0;--ink:#0f172a;--sub:#526075;--ok:#047857;--okbg:#d9f5e8;--mal:#b42318;--malbg:#fde8e6;--amb:#8a5300;--ambbg:#fdf0d5}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3,p,ul,ol{margin:0}ul,ol{padding-left:1.2em}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--linha);background:#fff;font-weight:600}
+button:hover{background:#f0f4fa}button:disabled{opacity:.45;cursor:not-allowed}
+button.p{background:var(--navy);border-color:var(--navy);color:#fff}button.p:hover{background:#152c4e}
+button.ok{background:var(--ok);border-color:var(--ok);color:#fff}button.ok:hover{background:#036249}
+button.link{border:0;background:none;color:var(--navy);text-decoration:underline;padding:8px 4px}
+:focus-visible{outline:3px solid var(--ouro);outline-offset:2px}
+input,select,textarea{width:100%;min-height:44px;padding:9px 12px;border:1px solid #b8c4d4;border-radius:10px;background:#fff}
+textarea{resize:vertical;min-height:92px}
+label{display:block;font-size:14px;font-weight:600;color:#334155}label>input,label>select,label>textarea{margin-top:4px;font-weight:400;font-size:16px;color:var(--ink)}
+header.topo{background:var(--fundo);color:#fff;padding:12px max(3vw,16px)}
+.topo .l{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.topo strong{font-size:18px}.topo .aviso{font-size:14px;color:#c9d5e6;flex:1 1 260px}
+.topo button{background:transparent;color:#fff;border-color:#4b6080}.topo button:hover{background:#1B365D}
+nav{display:flex;gap:6px;overflow-x:auto;background:#fff;border-bottom:1px solid var(--linha);padding:8px max(3vw,16px)}
+nav a{flex:none;display:flex;align-items:center;min-height:44px;padding:6px 14px;border-radius:10px;text-decoration:none;color:#334155;font-weight:600;font-size:15px}
+nav a:hover{background:#f0f4fa}nav a[aria-current]{background:var(--navy);color:#fff}
+.guia{background:var(--ourobg);border-bottom:1px solid #e3d2a9;padding:10px max(3vw,16px);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.guia p{flex:1 1 320px;font-size:15px}
+main{padding:24px max(3vw,16px) 64px;display:grid;gap:20px}
+.cab{background:#fff;border:1px solid var(--linha);border-radius:16px;padding:18px 20px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.cab div{flex:1 1 320px}.cab h1{font-size:19px;font-weight:800;text-transform:uppercase;letter-spacing:-.01em}.cab p{color:var(--sub);font-size:15px}
+.cab label{flex:0 1 260px}
+.card{background:#fff;border:1px solid var(--linha);border-radius:16px;overflow:hidden}
+.card>h2{font-size:16px;padding:14px 20px;border-bottom:1px solid var(--linha);background:#fbfcfe}
+.card>.c{padding:16px 20px;display:grid;gap:14px}
+.dois{display:grid;gap:20px;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start}
+.linha{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid var(--linha)}.linha:last-child{border-bottom:0}
+.linha .t{flex:1 1 210px}.linha .h{font-weight:800;font-variant-numeric:tabular-nums;width:54px;color:var(--navy)}
+.linha small,.sub{color:var(--sub);font-size:14px;display:block}
+.b{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:2px 10px;border-radius:99px;background:var(--claro);color:var(--navy);white-space:nowrap}
+.tag.ok{background:var(--okbg);color:#035c42}.tag.mal{background:var(--malbg);color:var(--mal)}.tag.amb{background:var(--ambbg);color:var(--amb)}.tag.cz{background:#eaeef3;color:#475569}
+.muda{border:1px dashed #b89a58;border-radius:14px;background:#fffdf7;padding:12px 18px;font-size:15px}.muda summary{font-weight:700;cursor:pointer;min-height:28px}.muda li{margin-top:6px}
+.fone{max-width:430px;width:100%;margin:0 auto;border:10px solid var(--fundo);border-radius:36px;background:#fff;overflow:hidden}
+.fone .f1{background:var(--navy);color:#fff;padding:18px 20px}.fone .f1 h2{font-size:21px;line-height:1.2}.fone .f1 p{color:#d3deee;font-size:15px}
+.fone .f2{padding:18px 20px 26px;display:grid;gap:18px}
+.fone h3{font-size:16px;margin-bottom:8px}
+.op{display:flex;gap:8px;flex-wrap:wrap}.op button{flex:1 1 auto}.op button[aria-pressed=true]{background:var(--navy);color:#fff;border-color:var(--navy)}
+.op.g button{flex:1 1 100%;text-align:left}.op button small{display:block;font-weight:400;font-size:14px}
+.telas{display:grid;gap:24px;grid-template-columns:minmax(0,430px) minmax(0,1fr);align-items:start}
+.at{display:grid;gap:20px;grid-template-columns:minmax(0,270px) minmax(0,1fr) minmax(0,310px);align-items:start}
+.bloco{border-radius:12px;padding:10px 14px;background:#f3f6fa;font-size:15px}.bloco b{display:block;font-size:14px}.bloco.mal{background:var(--malbg);color:#8c1c13}
+.fim{position:sticky;bottom:0;background:#fff;border:1px solid var(--linha);border-radius:16px;padding:12px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;box-shadow:0 -6px 18px #0f172a14}.fim p{flex:1 1 260px;font-size:15px}
+.tv{background:var(--fundo);color:#fff;border-radius:20px;padding:clamp(20px,4vw,48px);display:grid;gap:28px;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);min-height:460px}
+.tv .n{font-size:clamp(34px,5.4vw,76px);line-height:1.05;font-weight:800;overflow-wrap:anywhere}.tv .s{display:inline-block;background:var(--ouro);color:#0a1628;border-radius:14px;padding:8px 22px;font-weight:800;font-size:clamp(24px,3.2vw,44px);margin-top:20px}
+.tv .q{font-size:clamp(18px,2vw,26px);color:#d3deee;margin-top:16px}.tv h2{font-size:20px;color:#d3deee;margin-bottom:12px}.tv li{list-style:none;padding:10px 0;border-top:1px solid #2a3e5c;font-size:20px}.tv ul{padding:0}
+dialog{border:0;border-radius:18px;padding:0;width:min(760px,calc(100vw - 24px));max-height:92vh;color:var(--ink)}dialog::backdrop{background:#0a162899}
+dialog h2{font-size:19px;color:var(--navy);padding:16px 22px;border-bottom:1px solid var(--linha);background:#fbfcfe}dialog .c{padding:18px 22px;display:grid;gap:14px}dialog .r{padding:14px 22px;border-top:1px solid var(--linha);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.folha{border:1px solid var(--linha);border-radius:8px;padding:26px;font-size:15px}.folha header{text-align:center;border-bottom:1px solid #aab4c2;padding-bottom:10px;margin-bottom:18px}.folha h3{text-align:center;text-transform:uppercase;font-size:16px;margin-bottom:14px}.folha .x{white-space:pre-wrap;overflow-wrap:anywhere;min-height:110px}.folha footer{border-top:1px solid #aab4c2;margin-top:20px;padding-top:10px;font-size:14px;color:#475569}
+.chk{display:flex;gap:10px;align-items:center;font-weight:500;font-size:16px;color:var(--ink);min-height:44px}.chk input{width:22px;height:22px;min-height:0;margin:0;flex:none;accent-color:var(--navy)}
+.passos{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}.passos a{text-decoration:none;color:var(--ink);background:#fff;border:1px solid var(--linha);border-top-width:8px;border-radius:12px;padding:12px;display:grid;gap:8px;align-content:space-between;font-weight:700;font-size:15px}
+.passos a:hover{background:#f0f4fa}.passos .ok{border-top-color:#10b981}.passos .amb{border-top-color:#e0a030}.passos .mal{border-top-color:#d9483b}.passos .tag{justify-self:start}
+.etapa{display:grid;grid-template-columns:200px minmax(0,1fr) minmax(0,1fr);gap:8px 24px;padding:18px 20px;border-bottom:1px solid var(--linha)}.etapa:last-child{border:0}.etapa h3{font-size:17px}.etapa b{font-size:14px;color:var(--sub);display:block}.etapa p{font-size:15px}
+.num{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.num div{background:#fff;border:1px solid var(--linha);border-radius:16px;padding:16px 20px}.num strong{display:block;font-size:32px;line-height:1.1;color:var(--navy)}.num span{color:var(--sub);font-size:15px}
+.bar{display:grid;grid-template-columns:170px minmax(0,1fr) 40px;gap:10px;align-items:center;font-size:15px}.bar i{display:block;height:14px;border-radius:0 4px 4px 0;background:var(--navy)}.bar b{text-align:right;font-variant-numeric:tabular-nums}
+#msg{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--fundo);color:#fff;padding:12px 20px;border-radius:12px;max-width:min(560px,92vw);width:max-content;z-index:9;pointer-events:none}#msg:empty{display:none}
+@media(max-width:1100px){.at,.dois,.telas,.tv{grid-template-columns:minmax(0,1fr)}.passos{grid-template-columns:repeat(4,minmax(0,1fr))}.etapa{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.passos,.num{grid-template-columns:repeat(2,minmax(0,1fr))}.bar{grid-template-columns:110px minmax(0,1fr) 34px}.folha{padding:16px}.fim{position:static}}
+</style>
+</head>
+<body>
+<header class="topo"><div class="l"><strong>CliniCare · Protótipo</strong><span class="aviso">Pessoas, registros e valores fictícios. Nada aqui grava no sistema real.</span><button id="zerar">Recomeçar</button></div></header>
+<nav id="nav" aria-label="Telas do protótipo"></nav>
+<div class="guia" id="guia"></div>
+<main id="tela"></main>
+<dialog id="dlg" aria-labelledby="dlgt"></dialog>
+<div id="msg" role="status"></div>
+<script>
+{
+const $=(s,r=document)=>r.querySelector(s), e=t=>String(t??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const TELAS=[['analise','Análise'],['agendar','1. Paciente agenda'],['recepcao','2. Recepção'],['tv','3. Painel da TV'],['profissional','4. Meu dia'],['atendimento','5. Atendimento'],['portal','6. Paciente recebe'],['relatorios','7. Relatórios']];
+const PROF={
+ helena:{nome:'Helena Prado',esp:'Clínica médica',reg:'CRM/UF 000000',sala:'Consultório 1',valor:220,docs:['Receita','Atestado','Pedido de exames','Declaração de comparecimento','Relatório']},
+ caio:{nome:'Caio Menezes',esp:'Fonoaudiologia',reg:'CRFa 0-00000',sala:'Sala 2',valor:160,docs:['Plano terapêutico','Orientações para casa','Encaminhamento','Declaração de comparecimento','Relatório']},
+ livia:{nome:'Lívia Andrade',esp:'Odontologia',reg:'CRO/UF 00000',sala:'Consultório 3',valor:190,docs:['Receita','Atestado','Orçamento de tratamento','Declaração de comparecimento','Relatório']}};
+const PAC={marina:{nome:'Marina Duarte Lopes',idade:34,cpf:'000.000.000-00',alergia:'Dipirona',uso:'Losartana 50 mg, 1 vez ao dia',hist:[['Há 3 meses','Consulta: dor de cabeça frequente. Pressão 14 por 9. Iniciado acompanhamento.'],['Há 8 meses','Consulta de rotina, sem queixas.']]}};
+const HORAS=['08:00','08:40','09:20','10:00','10:40','13:20','14:00','14:40','15:20','16:00','16:40'], ATIVO=a=>!['cancelado','faltou'].includes(a.status);
+const SIT={agendado:['A confirmar','amb'],confirmado:['Confirmado','ok'],aguardando:['Aguardando','amb'],chamado:['Chamado',''],em_atendimento:['Em atendimento',''],concluido:['Concluído','ok'],faltou:['Faltou','mal'],cancelado:['Cancelado','cz']};
+const dia=n=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+n);return d};
+const DIAS=[0,1,2,3,4,5,6,7].filter(n=>n===0||dia(n).getDay()!==0);
+const fdia=n=>n===0?'Hoje':dia(n).toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit'});
+const reais=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const novo=()=>({t:0,seq:10,quem:'helena',atual:null,marina:null,ped:{prof:'',dia:0,hora:'',motivo:''},docs:[],chamadas:[],ag:[
+ {id:1,pac:'Otávio Reis',prof:'helena',dia:0,hora:'10:40',tipo:'Retorno',origem:'Balcão',status:'concluido',assinado:true,pago:true},
+ {id:2,pac:'Sônia Bittencourt',prof:'helena',dia:0,hora:'13:20',tipo:'Retorno',origem:'Balcão',status:'aguardando',prior:true,chegou:3},
+ {id:3,pac:'Davi Nogueira',prof:'caio',dia:0,hora:'13:20',tipo:'Sessão',origem:'Balcão',status:'aguardando',chegou:1},
+ {id:4,pac:'Renata Falcão',prof:'livia',dia:0,hora:'14:00',tipo:'Primeira vez',origem:'Online',status:'confirmado'},
+ {id:5,pac:'Bruno Siqueira',prof:'helena',dia:0,hora:'15:20',tipo:'Primeira vez',origem:'Online',status:'agendado'},
+ {id:6,pac:'Teresa Amorim',prof:'helena',dia:1,hora:'08:00',tipo:'Retorno',origem:'Balcão',status:'agendado'}]});
+const CH='clinicare-prototipo-jornada-1';
+let S; try{S=JSON.parse(localStorage.getItem(CH))||novo()}catch{S=novo()}
+const guarda=()=>{try{localStorage.setItem(CH,JSON.stringify(S))}catch{}};
+const relogio=(t=S.t)=>{const m=13*60+10+t;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const ag=id=>S.ag.find(a=>a.id===+id), meu=()=>ag(S.marina), livre=(p,d,h)=>(d>0||h>relogio())&&!S.ag.some(a=>a.prof===p&&a.dia===d&&a.hora===h&&ATIVO(a));
+const horas=(p,d)=>HORAS.filter(h=>livre(p,d,h));
+const fila=()=>S.ag.filter(a=>a.dia===0&&['aguardando','chamado'].includes(a.status)).sort((a,b)=>(b.prior?1:0)-(a.prior?1:0)||a.chegou-b.chegou);
+const tag=a=>`<span class="tag ${SIT[a.status][1]}">${SIT[a.status][0]}</span>`;
+const pacDe=a=>a.id===S.marina||a.pac===PAC.marina.nome?PAC.marina:null;
+const cab=(t,p,x='')=>`<section class="cab"><div><h1>${t}</h1><p>${p}</p></div>${x}</section>`;
+const muda=l=>`<details class="muda" open><summary>O que muda em relação ao CliniCare de hoje</summary><ul>${l.map(([k,t])=>`<li><span class="tag ${k==='Já existe'?'ok':k==='Novo'?'mal':'amb'}">${k}</span> ${t}</li>`).join('')}</ul></details>`;
+let tmsg; const diz=t=>{$('#msg').textContent=t;clearTimeout(tmsg);tmsg=setTimeout(()=>$('#msg').textContent='',4500)};
+const ir=h=>{if(location.hash==='#'+h)desenha();else location.hash=h};
+
+/* ---------- Análise ---------- */
+const ETAPAS=[
+ ['Agendar online','agendar','mal','Falta','Só a equipe marca consulta. No portal, o paciente vê os agendamentos, mas não marca, não confirma, não remarca e não cancela. O sistema também não sabe em que dias e horários cada profissional atende.','Cadastro da grade de horários de cada profissional e uma página onde o paciente escolhe entre os horários livres.'],
+ ['Agendar no balcão','recepcao','amb','Parcial','Marca consulta única ou recorrente e atende quem chega sem hora. Mas, ao criar uma consulta, não avisa que o horário já está ocupado: esse aviso só aparece ao mover na Agenda.','A mesma grade vale para todos: a recepção só vê horários livres, e o banco recusa dois pacientes no mesmo horário.'],
+ ['Confirmar presença','recepcao','mal','Falta','Não há lembrete. Alguém precisa ligar e mudar a situação à mão.','Lembrete na véspera com link para confirmar ou remarcar. Começa com mensagem pronta de WhatsApp enviada por clique; o envio automático vem depois.'],
+ ['Chegar e chamar','tv','ok','Pronto','Fila com prioridade, chamada com nome, sala e profissional, e painel da TV.','Manter como está.'],
+ ['Atender','atendimento','amb','Parcial','Anamnese, atendimento, dentes, documentos e relatórios ficam em abas separadas. Salvar o atendimento não conclui a consulta: alguém ainda precisa clicar em Finalizar, na fila. Um atendimento salvo pode ser alterado ou apagado depois.','Uma tela só, com histórico, registro e documentos lado a lado. Ao concluir, o registro é fechado e qualquer correção entra como complemento, com autor e data.'],
+ ['Emitir documentos','atendimento','amb','Parcial','Há 78 modelos por especialidade e o documento emitido não muda. Mas a prescrição escrita no atendimento é digitada de novo na receita, a assinatura é à mão e o CPF do paciente só sai em parte dos modelos.','O documento nasce preenchido com o que foi escrito no atendimento. Impressão e assinatura à mão continuam; a assinatura digital é um passo opcional.'],
+ ['Concluir e receber','atendimento','amb','Parcial','O pagamento é marcado na Agenda, em separado. O retorno é só uma anotação: ninguém marca a consulta por ele.','Um botão conclui a consulta, marca o retorno em horário livre, lança a cobrança e libera os documentos.'],
+ ['Relatórios e portal','relatorios','amb','Parcial','O relatório com IA existe, mas o serviço que o gera ainda não foi publicado. O paciente não vê os documentos no portal. O profissional não tem relatório de faltas, retornos e registros pendentes.','Relatório clínico do paciente por período, produção do profissional e documentos liberados no portal.']];
+const analise=()=>cab('Jornada do atendimento','O caminho do paciente, do agendamento ao documento na mão, comparado com o que o CliniCare faz hoje.','<button class="p" data-a="ir" data-v="agendar">Começar o protótipo</button>')+
+`<section class="dois" style="grid-template-columns:minmax(0,1fr)"><p style="font-size:19px;max-width:70ch"><b>As telas existem, mas o fluxo se quebra entre elas.</b> O começo (agendar online e confirmar) ainda não existe. No fim, quem atende conclui a consulta, digita a receita de novo e combina o retorno em lugares diferentes.</p>
+<div class="passos">${ETAPAS.map(x=>`<a class="${x[2]}" href="#${x[1]}"><span>${x[0]}</span><span class="tag ${x[2]}">${x[3]}</span></a>`).join('')}</div></section>
+<section class="card"><h2>Etapa por etapa</h2>${ETAPAS.map(x=>`<div class="etapa"><div><h3>${x[0]}</h3><span class="tag ${x[2]}">${x[3]}</span></div><div><b>Hoje</b><p>${x[4]}</p></div><div><b>Proposta</b><p>${x[5]}</p></div></div>`).join('')}</section>
+<div class="dois" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))"><section class="card"><h2>Ordem sugerida para construir</h2><div class="c"><ol style="display:grid;gap:12px">
+<li><b>Atendimento em uma tela e conclusão em um clique.</b> É usado em toda consulta e não depende de serviço externo.</li>
+<li><b>Grade de horários e bloqueio de horário ocupado.</b> Já corrige o balcão e é a base do agendamento online.</li>
+<li><b>Agendamento online e confirmação pelo paciente.</b> Só faz sentido depois da grade.</li>
+<li><b>Documentos no portal e relatórios do profissional.</b></li>
+<li><b>Assinatura digital e WhatsApp automático.</b> Dependem de contratar serviços de terceiros.</li></ol></div></section>
+<section class="card"><h2>Regras que pesam nos documentos</h2><div class="c"><ul style="display:grid;gap:12px">
+<li><b>Documento só eletrônico precisa de assinatura eletrônica.</b> Atestado médico e receita de medicamento controlado exigem a qualificada, com certificado ICP-Brasil. Outros documentos de saúde aceitam a avançada ou a qualificada. <a href="https://www2.camara.leg.br/legin/fed/lei/2020/lei-14063-23-setembro-2020-790659-publicacaooriginal-161547-pl.html">Lei 14.063/2020, arts. 13 a 15</a></li>
+<li><b>Impresso e assinado à mão continua válido</b>, com carimbo ou número do registro. É o que o CliniCare faz hoje.</li>
+<li><b>Todo documento médico traz</b> nome e CRM, especialidade registrada (RQE) quando houver, nome e CPF do paciente, data, assinatura, contato e endereço. <a href="https://www.normasbrasil.com.br/norma/resolucao-2381-2024_461136.html">Resolução CFM 2.381/2024</a></li>
+<li><b>Quem recebe documento médico precisa ser identificado</b> por documento oficial com foto e CPF, inclusive crianças. Vale desde 11/12/2026. <a href="https://sistemas.cfm.org.br/normas/arquivos/resolucoes/BR/2026/2475_2026.pdf">Resolução CFM 2.475/2026</a></li>
+<li><b>Diagnóstico (CID) no relatório médico</b> só com autorização expressa do paciente.</li></ul><p class="sub">Regras médicas. As outras profissões seguem as normas do próprio conselho.</p></div></section></div>
+<section class="card"><h2>O que você precisa decidir</h2><div class="c"><ol style="display:grid;gap:10px">
+<li><b>Quem pode agendar online?</b> Sugestão: primeiro só pacientes já cadastrados, com login no portal. Abrir para gente nova exige conferência da recepção.</li>
+<li><b>O horário escolhido já vale ou a recepção aprova?</b> Sugestão: já vale. É assim no protótipo.</li>
+<li><b>Até quando o paciente pode cancelar sozinho?</b> Sugestão: até 24 horas antes; depois disso, só pela recepção.</li>
+<li><b>Os documentos aparecem no portal sempre ou só quando o profissional liberar?</b> Sugestão: só quando liberar.</li></ol></div></section>`;
+
+/* ---------- Paciente agenda ---------- */
+const agendar=()=>{const p=S.ped,m=meu(),hs=p.prof?horas(p.prof,p.dia):[];
+ const corpo=m&&ATIVO(m)&&!['concluido'].includes(m.status)?`<div><span class="tag ok">${m.status==='agendado'?'Consulta marcada':SIT[m.status][0]}</span><h3 style="font-size:22px;margin-top:10px">${fdia(m.dia)}, às ${m.hora}</h3><p>${PROF[m.prof].nome}<span class="sub">${PROF[m.prof].esp}</span></p></div>
+  ${m.status==='agendado'?'<div class="bloco"><b>Lembrete da véspera</b>Você confirma a sua presença?</div><div class="op"><button class="ok" data-a="confirmar">Confirmar presença</button><button data-a="remarcar">Remarcar</button><button data-a="cancelar">Cancelar</button></div>':m.status==='confirmado'?'<p>Presença confirmada. Ao chegar, avise a recepção.</p><div class="op"><button data-a="remarcar">Remarcar</button><button data-a="cancelar">Cancelar</button></div>':'<p>A clínica já registrou a sua chegada. Acompanhe a chamada pela TV.</p>'}`
+ :`<div><h3>Com quem?</h3><div class="op g">${Object.entries(PROF).map(([k,v])=>`<button data-a="pp" data-v="${k}" aria-pressed="${p.prof===k}">${v.nome}<small>${v.esp} · ${reais(v.valor)}</small></button>`).join('')}</div></div>
+ ${p.prof?`<div><h3>Que dia?</h3><div class="op">${DIAS.map(d=>`<button data-a="pd" data-v="${d}" aria-pressed="${p.dia===d}" ${horas(p.prof,d).length?'':'disabled'}>${fdia(d)}</button>`).join('')}</div></div>
+ <div><h3>Horários livres</h3><div class="op">${hs.map(h=>`<button data-a="ph" data-v="${h}" aria-pressed="${p.hora===h}">${h}</button>`).join('')||'<p>Sem horários neste dia.</p>'}</div></div>
+ <label for="motivo">Motivo da consulta (opcional)<input id="motivo" value="${e(p.motivo)}" placeholder="Ex.: dor de cabeça há uma semana"></label>
+ <button class="p" data-a="marcar" ${p.hora?'':'disabled'}>${p.hora?`Marcar ${fdia(p.dia).toLowerCase()} às ${p.hora}`:'Escolha um horário'}</button>`:''}`;
+ return cab('Paciente agenda','O que Marina, paciente já cadastrada, vê no celular.')+`<div class="telas"><section class="fone" aria-label="Celular do paciente"><div class="f1"><h2>Olá, Marina</h2><p>${m&&ATIVO(m)&&m.status!=='concluido'?'Sua próxima consulta':'Marcar consulta'}</p></div><div class="f2">${corpo}</div></section>
+ <div style="display:grid;gap:16px">${muda([['Novo','O paciente marca, confirma, remarca e cancela sozinho.'],['Novo','Cada profissional tem uma grade de horários. Só aparece o que está livre, e o horário escolhido some para os outros na hora.'],['Novo','O motivo informado já chega ao profissional.'],['Muda','O portal, que hoje só mostra os agendamentos, passa a ter ações.']])}<p class="sub">Para ver o fluxo inteiro, escolha Helena Prado e um horário de hoje. No protótipo são ${relogio()}.</p></div></div>`};
+
+/* ---------- Recepção ---------- */
+const recepcao=()=>{const L=S.ag.filter(a=>a.dia===0&&a.status!=='cancelado').sort((a,b)=>a.hora.localeCompare(b.hora)), fut=S.ag.filter(a=>a.dia>0&&ATIVO(a)).sort((a,b)=>a.dia-b.dia||a.hora.localeCompare(b.hora));
+ const li=a=>`<div class="linha"><span class="h">${a.hora}</span><div class="t"><b>${e(a.pac)}</b><small>${PROF[a.prof].nome} · ${a.tipo}</small></div><span class="tag cz">${a.origem}</span>${a.prior?'<span class="tag mal">Prioritário</span>':''}${tag(a)}<div class="b">${a.status==='agendado'?`<button data-a="lembrar" data-v="${a.id}">Enviar lembrete</button>`:''}${a.dia===0&&['agendado','confirmado'].includes(a.status)?`<button class="p" data-a="chegou" data-v="${a.id}">Chegou</button><button data-a="faltou" data-v="${a.id}">Faltou</button>`:''}${a.status==='concluido'?(a.pago?'<span class="tag ok">Pago</span>':`<button class="ok" data-a="receber" data-v="${a.id}">Receber ${reais(PROF[a.prof].valor)}</button>`):''}</div></div>`;
+ return cab('Recepção',`Agenda de hoje, chegada e cobrança. Agora são ${relogio()}.`,'<button class="p" data-a="balcao">Novo no balcão</button>')+`<section class="card"><h2>Hoje (${L.length})</h2>${L.map(li).join('')}</section>${fut.length?`<section class="card"><h2>Próximos dias</h2>${fut.map(a=>li(a).replace(`<span class="h">${a.hora}</span>`,`<span class="h" style="width:120px">${fdiaLonga(a.dia)} ${a.hora}</span>`)).join('')}</section>`:''}`+muda([['Já existe','Registrar chegada, prioridade, atendimento sem hora marcada e falta.'],['Novo','Etiqueta mostra se a consulta veio do balcão ou do paciente, pela internet.'],['Novo','Lembrete com link de confirmação.'],['Muda','Ao marcar no balcão, horários ocupados não aparecem. Hoje é possível marcar dois pacientes no mesmo horário sem aviso.'],['Muda','A cobrança aparece aqui assim que o profissional conclui, sem procurar na Agenda.']])};
+const fdiaLonga=n=>n<=7?fdia(n):dia(n).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
+
+/* ---------- TV ---------- */
+const tv=()=>{const c=S.chamadas.map(ag).find(a=>a&&['chamado','em_atendimento'].includes(a.status)),w=fila().filter(a=>a.status==='aguardando');
+ return cab('Painel da TV','O que a sala de espera vê. Só mostra nome, sala e profissional.')+`<section class="tv" aria-live="polite"><div>${c?`<h2>Chamando agora</h2><p class="n">${e(c.pac)}</p><span class="s">${PROF[c.prof].sala}</span><p class="q">${PROF[c.prof].nome}, ${PROF[c.prof].esp}</p>`:'<h2>Bem-vindo</h2><p class="n">Aguarde ser chamado</p>'}</div><div><h2>Aguardando (${w.length})</h2><ul>${w.map(a=>`<li>${e(a.pac)} ${a.prior?'<span class="tag" style="background:#C5A059;color:#0a1628">Prioritário</span>':''}</li>`).join('')||'<li>Ninguém na espera</li>'}</ul></div></section>`+muda([['Já existe','Esta tela já está em produção. Ela aparece aqui só para completar o caminho.']])};
+
+/* ---------- Meu dia ---------- */
+const escolheProf=`<label for="quem">Entrar como<select id="quem">${Object.entries(PROF).map(([k,v])=>`<option value="${k}">${v.nome} · ${v.esp}</option>`).join('')}</select></label>`;
+const profissional=()=>{const f=fila().filter(a=>a.prof===S.quem),d=S.ag.filter(a=>a.dia===0&&a.prof===S.quem&&a.status!=='cancelado').sort((a,b)=>a.hora.localeCompare(b.hora)),em=d.find(a=>a.status==='em_atendimento');
+ return cab('Meu dia',`${d.filter(a=>a.status==='concluido').length} de ${d.length} consultas concluídas. Você atende em: ${PROF[S.quem].sala}.`,escolheProf)+
+ (em?`<section class="cab" style="border-color:var(--navy)"><div><b>${e(em.pac)} está em atendimento</b><p>O que você escreveu está guardado.</p></div><button class="p" data-a="atender" data-v="${em.id}">Continuar</button></section>`:'')+
+ `<div class="dois"><section class="card"><h2>Esperando por você (${f.length})</h2>${f.map(a=>`<div class="linha"><span class="h">${a.hora}</span><div class="t"><b>${e(a.pac)}</b><small>${a.tipo}${a.motivo?` · ${e(a.motivo)}`:''} · chegou às ${relogio(a.chegou)}</small></div>${a.prior?'<span class="tag mal">Prioritário</span>':''}${tag(a)}<div class="b"><button class="${a.status==='chamado'?'':'p'}" data-a="chamar" data-v="${a.id}">${a.status==='chamado'?'Chamar de novo':'Chamar'}</button><button class="${a.status==='chamado'?'ok':''}" data-a="atender" data-v="${a.id}" ${em?'disabled title="Conclua o atendimento em andamento"':''}>Atender</button></div></div>`).join('')||'<div class="c"><p>Ninguém na espera agora.</p></div>'}</section>
+ <section class="card"><h2>Agenda de hoje</h2>${d.map(a=>`<div class="linha"><span class="h">${a.hora}</span><div class="t"><b>${e(a.pac)}</b></div>${tag(a)}</div>`).join('')||'<div class="c"><p>Sem consultas hoje.</p></div>'}</section></div>`+muda([['Já existe','Fila, chamada por sala e agenda do dia.'],['Novo','Motivo informado pelo paciente antes da consulta.'],['Muda','Um atendimento em andamento fica no topo, para não ser esquecido aberto.']])};
+
+/* ---------- Atendimento ---------- */
+const nota=a=>a.nota||(a.nota={queixa:a.motivo||'',registro:'',conduta:''});
+const atendimento=()=>{const a=ag(S.atual); if(!a||a.status!=='em_atendimento')return cab('Atendimento','Nenhum atendimento aberto.')+`<section class="card"><div class="c"><p>Vá para Meu dia, chame um paciente e clique em Atender.</p><div><button class="p" data-a="ir" data-v="profissional">Ir para Meu dia</button></div></div></section>`;
+ const P=PROF[a.prof],p=pacDe(a),n=nota(a),D=S.docs.filter(d=>d.ag===a.id);
+ return cab(e(a.pac),`${p?p.idade+' anos · ':''}${a.tipo} · ${P.nome}, ${P.esp}`,'<button data-a="exemplo">Preencher com exemplo</button>')+`<div class="at">
+ <section class="card"><h2>Antes de começar</h2><div class="c">${p?`<div class="bloco mal"><b>Alergia</b>${p.alergia}</div><div class="bloco"><b>Medicamentos em uso</b>${p.uso}</div>${p.hist.map(h=>`<div><b>${h[0]}</b><p style="font-size:15px">${h[1]}</p></div>`).join('')}`:'<p>Sem alergias ou atendimentos anteriores registrados.</p>'}</div></section>
+ <section class="card"><h2>Registro do atendimento</h2><div class="c"><label for="n-queixa">Queixa<textarea id="n-queixa" data-n="queixa" style="min-height:64px">${e(n.queixa)}</textarea></label><label for="n-registro">Exame e evolução<textarea id="n-registro" data-n="registro" style="min-height:150px">${e(n.registro)}</textarea></label><label for="n-conduta">Conduta e prescrição<textarea id="n-conduta" data-n="conduta">${e(n.conduta)}</textarea></label><p class="sub">O que você escreve em conduta já entra na receita e nas orientações.</p></div></section>
+ <section class="card"><h2>Documentos</h2><div class="c"><p class="sub">Tipos usados em ${P.esp.toLowerCase()}:</p><div class="op g">${P.docs.map(d=>`<button data-a="doc" data-v="${d}">${d}</button>`).join('')}</div>${D.length?`<div><b>Emitidos nesta consulta</b>${D.map(d=>`<div class="b" style="margin-top:8px"><span style="flex:1">${e(d.tipo)}</span><button data-a="ver" data-v="${d.id}">Ver</button></div>`).join('')}</div>`:''}</div></section></div>
+ <div class="fim"><p>${D.length?`${D.length} documento${D.length>1?'s':''} emitido${D.length>1?'s':''}. `:''}Ao concluir, o registro é fechado.</p><button class="ok" data-a="concluir">Concluir atendimento</button></div>`+muda([['Muda','Histórico, registro e documentos na mesma tela. Hoje são abas separadas.'],['Muda','O documento já vem preenchido com o que foi escrito. Hoje a prescrição é digitada duas vezes.'],['Muda','Concluir fecha a consulta, o retorno e a cobrança juntos.'],['Já existe','Modelos por especialidade e documento que não muda depois de emitido. A ficha da especialidade e o mapa dos dentes entram nesta tela, mas ficaram fora do protótipo.']])};
+const textoDoc=(t,a)=>{const n=nota(a),c=n.conduta.trim()||'(escreva aqui)',nm=a.pac;return {
+ 'Receita':`Para: ${nm}\n\n${c}`,'Atestado':`Atesto que ${nm} foi atendido(a) hoje e necessita de afastamento de suas atividades por ____ dia(s).`,
+ 'Pedido de exames':`Solicito para ${nm}:\n\n1. \n2. \n\nIndicação: ${n.queixa.trim()||'(escreva aqui)'}`,
+ 'Declaração de comparecimento':`Declaro que ${nm} compareceu a esta clínica hoje, com chegada às ${relogio(a.chegou)} e atendimento até ${relogio()}.`,
+ 'Relatório':`Paciente: ${nm}\n\nQueixa: ${n.queixa.trim()||'-'}\n\nEvolução: ${n.registro.trim()||'-'}\n\nConduta: ${n.conduta.trim()||'-'}`,
+ 'Plano terapêutico':`Plano para ${nm}\n\nObjetivos:\n1. \n\nConduta: ${c}`,'Orientações para casa':`Orientações para ${nm}\n\n${c}`,'Encaminhamento':`Encaminho ${nm} para avaliação.\n\nMotivo: ${n.queixa.trim()||'(escreva aqui)'}`,'Orçamento de tratamento':`Orçamento para ${nm}\n\n${c}\n\nValor total: R$ `}[t]};
+const folha=d=>{const P=PROF[d.prof];return `<div class="folha"><header><b>Clínica Exemplo</b><br>Endereço e telefone da clínica</header><h3>${e(d.tipo)}</h3><p class="sub" style="margin-bottom:12px">Paciente: ${e(d.pac)} · CPF: ${d.pac===PAC.marina.nome?PAC.marina.cpf:'não informado'}</p><div class="x">${e(d.texto)}</div><footer>${new Date().toLocaleDateString('pt-BR',{day:'numeric',month:'long',year:'numeric'})}<br>${P.nome} · ${P.esp} · ${P.reg}<br>Assinatura: ____________________</footer></div>`};
+
+/* ---------- Portal ---------- */
+const portal=()=>{const nome=PAC.marina.nome,D=S.docs.filter(d=>d.pac===nome&&d.livre),pr=S.ag.filter(a=>a.pac===nome&&ATIVO(a)&&a.status!=='concluido')[0],pg=S.ag.filter(a=>a.pac===nome&&a.status==='concluido');
+ return cab('Paciente recebe','O portal de Marina depois da consulta.')+`<div class="telas"><section class="fone" aria-label="Celular do paciente"><div class="f1"><h2>Olá, Marina</h2><p>Documentos, retorno e pagamentos</p></div><div class="f2">
+ <div><h3>Meus documentos</h3>${D.map(d=>`<div class="linha" style="padding-inline:0"><div class="t"><b>${e(d.tipo)}</b><small>${PROF[d.prof].nome}, hoje</small></div><button data-a="ver" data-v="${d.id}">Abrir</button></div>`).join('')||'<p class="sub">Nenhum documento liberado ainda.</p>'}</div>
+ <div><h3>Próxima consulta</h3>${pr?`<p><b>${fdiaLonga(pr.dia)}, às ${pr.hora}</b><span class="sub">${PROF[pr.prof].nome} · ${pr.tipo}</span></p>`:'<p class="sub">Nenhuma consulta marcada.</p>'}</div>
+ <div><h3>Pagamentos</h3>${pg.map(a=>`<div class="b"><span style="flex:1">${reais(PROF[a.prof].valor)}</span><span class="tag ${a.pago?'ok':'amb'}">${a.pago?'Pago':'Em aberto'}</span></div>`).join('')||'<p class="sub">Nada em aberto.</p>'}</div></div></section>
+ ${muda([['Novo','O paciente abre os documentos que o profissional liberou. Hoje o portal não mostra documentos.'],['Novo','O retorno já aparece marcado, com lembrete.'],['Já existe','Lista de pagamentos.'],['Muda','Enquanto não houver assinatura digital, o arquivo do portal é uma cópia para consulta. O original vale impresso e assinado.']])}</div>`};
+
+/* ---------- Relatórios ---------- */
+const BASE={helena:[62,48,9,5],caio:[71,66,6,2],livia:[44,29,7,4]};
+const relatorios=()=>{const [c0,r0,f0,s0]=BASE[S.quem],m=S.ag.filter(a=>a.prof===S.quem&&a.id!==1),c=c0+m.filter(a=>a.status==='concluido').length,f=f0+m.filter(a=>a.status==='faltou').length,pend=S.ag.filter(a=>a.prof===S.quem&&a.status==='em_atendimento').length;
+ const T=[['Retorno',r0],['Primeira vez',c-r0]],mx=Math.max(...T.map(x=>x[1])), feitos=S.docs.filter(d=>d.prof===S.quem);
+ return cab('Relatórios','Produção do mês e relatório clínico do paciente.',escolheProf)+`<section class="num"><div><strong>${c}</strong><span>atendimentos no mês</span></div><div><strong>${Math.round(f/(c+f)*100)}%</strong><span>de faltas (${f} de ${c+f} consultas)</span></div><div><strong>${s0}</strong><span>pacientes sem retorno marcado</span></div><div><strong>${pend}</strong><span>registros abertos</span></div></section>
+ <div class="dois" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))"><section class="card"><h2>Atendimentos por tipo</h2><div class="c">${T.map(x=>`<div class="bar"><span>${x[0]}</span><i style="width:${x[1]/mx*100}%"></i><b>${x[1]}</b></div>`).join('')}<p class="sub">Números de exemplo, somados ao que você fez no protótipo.</p></div></section>
+ <section class="card"><h2>Documentos emitidos hoje (${feitos.length})</h2>${feitos.map(d=>`<div class="linha"><div class="t"><b>${e(d.tipo)}</b><small>${e(d.pac)}</small></div><button data-a="ver" data-v="${d.id}">Ver</button></div>`).join('')||'<div class="c"><p>Nenhum documento de '+PROF[S.quem].nome+' hoje.</p></div>'}</section></div>
+ <section class="card"><h2>Relatório clínico do paciente</h2><div class="c"><p>Reúne os atendimentos de um período em um texto que o profissional revisa antes de emitir.</p><div class="b"><label for="rp" style="flex:1 1 220px">Paciente<select id="rp"><option>${PAC.marina.nome}</option></select></label><label for="rd" style="flex:1 1 180px">Período<select id="rd"><option>Últimos 12 meses</option><option>Últimos 6 meses</option></select></label><button class="p" data-a="relat" style="align-self:end">Montar relatório</button></div></div></section>`+muda([['Novo','Faltas, pacientes sem retorno e registros abertos, por profissional.'],['Muda','O relatório do paciente é montado com os atendimentos já registrados e vira um documento emitido, no mesmo lugar dos outros. Melhorar o texto com IA fica como opção.']])};
+
+/* ---------- Guia ---------- */
+const passo=()=>{const m=meu(); if(!m||m.status==='cancelado')return ['Marque uma consulta para Marina, hoje, com Helena Prado.','agendar'];
+ if(m.dia>0&&['agendado','confirmado'].includes(m.status))return ['A consulta ficou para outro dia. Remarque para hoje para seguir até o fim.','agendar'];
+ return {agendado:['Marina recebeu o lembrete. Confirme a presença pelo celular.','agendar'],confirmado:['Marina chegou à clínica. Registre a chegada na recepção.','recepcao'],aguardando:[`Marina está na espera. Entre como ${PROF[m.prof].nome} e chame.`,'profissional'],chamado:['O nome dela está na TV. Veja o painel e depois clique em Atender, em Meu dia.',tela()==='tv'?'profissional':'tv'],em_atendimento:['Escreva o registro, emita um documento e conclua.','atendimento'],concluido:[m.pago?'Fluxo completo. Veja o que Marina recebeu e os relatórios.':'Consulta concluída. Receba o pagamento na recepção e veja o portal de Marina.',m.pago?(tela()==='portal'?'relatorios':'portal'):'recepcao'],faltou:['Marina foi marcada como falta. Recomece para ver o caminho completo.','analise']}[m.status]};
+const T={analise,agendar,recepcao,tv,profissional,atendimento,portal,relatorios};
+const tela=()=>T[location.hash.slice(1)]?location.hash.slice(1):'analise';
+let ultima;
+const desenha=()=>{guarda();const h=tela();if(ultima&&ultima!==h&&!['atendimento','profissional'].includes(h))$('#msg').textContent='';const [t,v]=passo();
+ $('#nav').innerHTML=TELAS.map(([k,n])=>`<a href="#${k}" ${k===h?'aria-current="page"':''}>${n}</a>`).join('');
+ $('#guia').innerHTML=`<p><b>Próximo passo:</b> ${t}</p>${v===h?'':`<button class="p" data-a="ir" data-v="${v}">Ir para ${TELAS.find(x=>x[0]===v)[1].replace(/^\d\. /,'')}</button>`}`;
+ $('#tela').innerHTML=T[h](); const q=$('#quem'); if(q)q.value=S.quem;
+ if(ultima!==h){scrollTo(0,0);$('#nav [aria-current]')?.scrollIntoView({block:'nearest',inline:'center'})} ultima=h};
+const abre=(t,c,r)=>{const d=$('#dlg');d.innerHTML=`<h2 id="dlgt">${t}</h2><div class="c">${c}</div><div class="r">${r}</div>`;if(!d.open)d.showModal();d.scrollTop=0};
+const fecha=()=>$('#dlg').close(), anda=(n=2)=>S.t+=n;
+let doc=null;
+const chega=(a,prior)=>{anda();a.status='aguardando';a.prior=prior;a.chegou=S.t};
+const formBalcao=()=>{const p=$('#bp')?.value||'helena',d=+($('#bd')?.value||0),ag_=$('#bm')?.value||'agora',nm=$('#bn')?.value||'',pr=$('#bx')?.checked;
+ abre('Novo no balcão',`<label for="bn">Nome do paciente<input id="bn" value="${e(nm)}"></label><label for="bm">O que fazer<select id="bm" data-r><option value="agora">Atender agora, sem hora marcada</option><option value="marcar">Marcar um horário</option></select></label><label for="bp">Profissional<select id="bp" data-r>${Object.entries(PROF).map(([k,v])=>`<option value="${k}">${v.nome} · ${v.esp}</option>`).join('')}</select></label>
+ ${ag_==='marcar'?`<label for="bd">Dia<select id="bd" data-r>${DIAS.map(x=>`<option value="${x}">${fdia(x)}</option>`).join('')}</select></label><label for="bh">Horários livres<select id="bh">${horas(p,d).map(h=>`<option>${h}</option>`).join('')}</select></label>`:`<label class="chk" for="bx"><input type="checkbox" id="bx" ${pr?'checked':''}> Atendimento prioritário</label>`}`,
+ `<button data-a="fecha">Voltar</button><button class="p" data-a="balcaook">${ag_==='marcar'?'Marcar':'Colocar na fila'}</button>`);
+ $('#bm').value=ag_;$('#bp').value=p;if($('#bd'))$('#bd').value=d};
+const A={
+ ir:v=>ir(v),fecha,
+ pp:v=>{S.ped.prof=v;S.ped.hora='';if(!horas(v,S.ped.dia).length)S.ped.dia=DIAS.find(d=>horas(v,d).length)??0;desenha()},
+ pd:v=>{S.ped.dia=+v;S.ped.hora='';desenha()},ph:v=>{S.ped.hora=v;desenha()},
+ marcar:()=>{const p=S.ped;if(!livre(p.prof,p.dia,p.hora)){p.hora='';diz('Este horário acabou de ser ocupado. Escolha outro.');return desenha()}
+  const id=++S.seq;S.ag.push({id,pac:PAC.marina.nome,prof:p.prof,dia:p.dia,hora:p.hora,tipo:'Retorno',origem:'Online',status:'agendado',motivo:p.motivo.trim()});S.marina=id;S.quem=p.prof;S.ped={prof:'',dia:0,hora:'',motivo:''};anda(1);diz('Consulta marcada. A recepção já vê na agenda.');desenha()},
+ confirmar:()=>{meu().status='confirmado';diz('Presença confirmada.');desenha()},
+ cancelar:()=>{meu().status='cancelado';diz('Consulta cancelada. O horário voltou a ficar livre.');desenha()},
+ remarcar:()=>{const m=meu();S.ped={prof:m.prof,dia:m.dia,hora:'',motivo:m.motivo||''};S.ag=S.ag.filter(a=>a!==m);S.marina=null;desenha()},
+ lembrar:v=>{const a=ag(v),q=`Olá, ${a.pac.split(' ')[0]}! Sua consulta com ${PROF[a.prof].nome} está marcada para ${fdiaLonga(a.dia).toLowerCase()}, às ${a.hora}. Para confirmar ou remarcar, toque no link: [link]`;abre('Enviar lembrete',`<p>A mensagem abre pronta no WhatsApp da clínica. É só enviar.</p><div class="bloco">${e(q)}</div>`,`<button data-a="fecha">Voltar</button><button class="p" data-a="respondeu" data-v="${v}">Simular: paciente confirmou</button>`)},
+ respondeu:v=>{ag(v).status='confirmado';fecha();diz('O paciente confirmou pelo link.');desenha()},
+ chegou:v=>{const a=ag(v);abre('Registrar chegada',`<p><b>${e(a.pac)}</b>, às ${a.hora}, com ${PROF[a.prof].nome}.</p><label class="chk" for="cx"><input type="checkbox" id="cx"> Atendimento prioritário</label>`,`<button data-a="fecha">Voltar</button><button class="p" data-a="chegouok" data-v="${v}">Colocar na fila</button>`)},
+ chegouok:v=>{chega(ag(v),$('#cx').checked);fecha();diz('Na fila. Já aparece no painel e para o profissional.');desenha()},
+ faltou:v=>{ag(v).status='faltou';diz('Falta registrada. O horário ficou livre.');desenha()},
+ receber:v=>{ag(v).pago=true;diz('Pagamento registrado.');desenha()},
+ balcao:()=>{$('#dlg').innerHTML='';formBalcao()},
+ balcaook:()=>{const nm=$('#bn').value.trim();if(!nm){$('#bn').focus();return diz('Escreva o nome do paciente.')}
+  const m=$('#bm').value==='marcar';if(m&&!$('#bh').value)return diz('Não há horário livre neste dia.');
+  const a={id:++S.seq,pac:nm,prof:$('#bp').value,dia:m?+$('#bd').value:0,hora:m?$('#bh').value:relogio(),tipo:'Primeira vez',origem:'Balcão',status:'agendado'};if(!m)chega(a,$('#bx').checked);S.ag.push(a);fecha();diz(m?'Consulta marcada.':'Paciente na fila.');desenha()},
+ chamar:v=>{const a=ag(v);anda();a.status='chamado';S.chamadas=[a.id,...S.chamadas.filter(x=>x!==a.id)];diz(`Chamando ${a.pac} para: ${PROF[a.prof].sala}.`);desenha()},
+ atender:v=>{const a=ag(v);if(a.status!=='em_atendimento'){anda();a.status='em_atendimento'}S.atual=a.id;ir('atendimento')},
+ exemplo:()=>{const a=ag(S.atual),x={helena:['Dor de cabeça há uma semana, pior no fim do dia.','Pressão 13 por 8. Exame neurológico sem alterações. Melhora com repouso.','Paracetamol 500 mg, 1 comprimido de 8 em 8 horas se houver dor, por 3 dias. Manter losartana. Diário da dor por 30 dias.'],caio:['Rouquidão após dias de uso intenso da voz.','Qualidade vocal rugosa leve. Boa resposta aos exercícios.','Hidratação ao longo do dia, exercícios de vibração 2 vezes ao dia e repouso vocal à noite.'],livia:['Sensibilidade ao frio em dente superior direito.','Retração gengival no dente 14, sem cárie. Teste de vitalidade normal.','Creme dental para sensibilidade 2 vezes ao dia. Reavaliar em 30 dias.']}[a.prof];a.nota={queixa:x[0],registro:x[1],conduta:x[2]};desenha()},
+ doc:t=>{const a=ag(S.atual);doc={tipo:t,ag:a.id,pac:a.pac,prof:a.prof};abre(t,`<label for="dt">Texto do documento<textarea id="dt" rows="9">${e(textoDoc(t,a))}</textarea></label><p class="sub">Confira e ajuste. Depois de emitido, o documento não muda.</p>`,'<button data-a="fecha">Voltar</button><button class="p" data-a="emitir">Emitir</button>')},
+ emitir:()=>{const x=$('#dt').value.trim();if(!x)return diz('O documento está vazio.');const d={...doc,texto:x,id:++S.seq,livre:doc.livre||false};S.docs.push(d);guarda();desenha();A.ver(d.id)},
+ ver:v=>{const d=S.docs.find(x=>x.id===+v);abre('Documento emitido',folha(d),'<button class="p" data-a="fecha">Fechar</button>')},
+ concluir:()=>{const a=ag(S.atual),n=nota(a);if(!n.registro.trim()){$('#n-registro').focus();return diz('Escreva o exame ou a evolução antes de concluir.')}
+  const D=S.docs.filter(d=>d.ag===a.id);abre('Concluir atendimento',`<p>Com um clique, o registro é fechado, a consulta sai da fila e a cobrança de ${reais(PROF[a.prof].valor)} vai para a recepção.</p><label for="rt">Retorno<select id="rt"><option value="0">Sem retorno</option>${[7,15,30].map(x=>`<option value="${x}" ${x===30?'selected':''}>Em ${x} dias</option>`).join('')}</select></label><p class="sub" id="rtx"></p>${D.length?`<div><b>Liberar para o paciente no portal</b>${D.map(d=>`<label class="chk" for="l${d.id}"><input type="checkbox" class="lib" id="l${d.id}" value="${d.id}" checked> ${e(d.tipo)}</label>`).join('')}</div>`:'<p class="sub">Nenhum documento emitido nesta consulta.</p>'}`,'<button data-a="fecha">Voltar</button><button class="ok" data-a="concluirok">Concluir</button>');retorno()},
+ concluirok:()=>{const a=ag(S.atual),r=retorno();document.querySelectorAll('.lib').forEach(c=>S.docs.find(d=>d.id===+c.value).livre=c.checked);anda(20);a.status='concluido';a.assinado=true;if(r)S.ag.push({id:++S.seq,pac:a.pac,prof:a.prof,dia:r[0],hora:r[1],tipo:'Retorno',origem:'Retorno',status:'agendado'});S.atual=null;fecha();diz(r?`Concluído. Retorno marcado para ${fdiaLonga(r[0])}, às ${r[1]}.`:'Atendimento concluído.');ir('profissional')},
+ relat:()=>{const p=PAC.marina,a=S.ag.find(x=>x.pac===p.nome&&x.status==='concluido'),seis=$('#rd').value.includes('6');doc={tipo:'Relatório',ag:0,pac:p.nome,prof:S.quem};
+  const h=p.hist.filter(x=>!seis||x[0]!=='Há 8 meses').slice().reverse().map(x=>`${x[0]}: ${x[1]}`);if(a?.nota)h.push(`Hoje: ${a.nota.queixa} ${a.nota.registro} Conduta: ${a.nota.conduta}`);
+  abre('Relatório clínico',`<label for="dt">Texto montado com os atendimentos do período<textarea id="dt" rows="12">${e(`Paciente: ${p.nome}, ${p.idade} anos.\n\nAtendimentos no período:\n\n${h.join('\n\n')}\n\nConclusão: `)}</textarea></label><p class="sub">Revise antes de emitir. O diagnóstico só entra com autorização do paciente.</p>`,'<button data-a="fecha">Voltar</button><button class="p" data-a="emitir">Emitir</button>')}};
+const retorno=()=>{const n=+$('#rt').value,a=ag(S.atual);let r=null;if(n){let d=n;while(dia(d).getDay()===0||!horas(a.prof,d).length)d++;const hs=horas(a.prof,d);r=[d,hs.includes(a.hora)?a.hora:hs[0]]}$('#rtx').textContent=r?`Primeiro horário livre: ${dia(r[0]).toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'2-digit'})}, às ${r[1]}.`:'Nenhuma consulta será marcada.';return r};
+document.addEventListener('click',x=>{const b=x.target.closest('[data-a]');if(b&&!b.disabled)A[b.dataset.a](b.dataset.v)});
+document.addEventListener('input',x=>{const t=x.target;if(t.dataset.n){nota(ag(S.atual))[t.dataset.n]=t.value;guarda()}if(t.id==='motivo'){S.ped.motivo=t.value;guarda()}});
+document.addEventListener('change',x=>{const t=x.target;if(t.id==='quem'){S.quem=t.value;desenha()}if('r' in t.dataset)formBalcao();if(t.id==='rt')retorno()});
+$('#zerar').addEventListener('click',()=>{S=novo();ir('analise');diz('Protótipo no começo.')});
+addEventListener('hashchange',desenha);desenha();
+}
+</script>
+</body>
+</html>

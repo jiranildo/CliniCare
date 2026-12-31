@@ -18,6 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { hojeISO } from '@/lib/datas';
 
 export default function NotaFiscalModal({ nota, onClose }) {
   const queryClient = useQueryClient();
@@ -26,10 +27,7 @@ export default function NotaFiscalModal({ nota, onClose }) {
     paciente_nome: '',
     numero_nota: '',
     mes_referencia: '',
-    data_emissao: new Date().toISOString().split('T')[0],
-    valor_total: 0,
-    quantidade_consultas: 0,
-    descricao_servicos: '',
+    data_emissao: hojeISO(),
     status: 'emitida',
     observacoes: '',
     ...nota,
@@ -53,7 +51,7 @@ export default function NotaFiscalModal({ nota, onClose }) {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['notas-fiscais']);
+      queryClient.invalidateQueries({ queryKey: ['notas-fiscais'] });
       onClose();
     },
   });

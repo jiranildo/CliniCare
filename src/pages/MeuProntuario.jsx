@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { Complementos } from "@/components/atendimento/Complementos";
+import { MeusDocumentos } from "@/components/portal/MeusDocumentos";
 
 export default function MeuProntuario() {
   const [paciente, setPaciente] = useState(null);
@@ -69,11 +71,14 @@ export default function MeuProntuario() {
     enabled: !!paciente,
   });
 
-  const { data: evolucoes = [], isLoading } = useQuery({
+  const { data: registros = [], isLoading } = useQuery({
     queryKey: ['minhas-evolucoes', paciente?.id],
     queryFn: () => paciente ? base44.entities.Evolucao.filter({ paciente_id: paciente.id }, '-data_atendimento') : [],
     enabled: !!paciente,
   });
+
+  // Rascunho é anotação em andamento: não aparece nem para quem visualiza como paciente.
+  const evolucoes = registros.filter((e) => e.status !== 'rascunho');
 
   if (isLoading || !paciente) {
     return (
@@ -270,13 +275,15 @@ export default function MeuProntuario() {
             </p>
           </div>
         )}
+
+        <Complementos evolucao={evolucao} />
       </CardContent>
     </Card>
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-teal-50/20 p-6">
-      <div className="max-w-6xl mx-auto space-y-6">
+    <div className="w-full">
+      <div className="w-full space-y-6 pb-12">
         <div className="flex items-center gap-4">
           <Link to={createPageUrl("AreaPaciente")}>
             <Button variant="outline" size="icon">
@@ -318,6 +325,8 @@ export default function MeuProntuario() {
             </CardContent>
           </Card>
         </div>
+
+        <MeusDocumentos paciente={paciente} />
 
         {anamneses.length > 0 && (
           <Card className="border-none shadow-lg">

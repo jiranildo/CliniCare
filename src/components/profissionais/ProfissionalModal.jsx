@@ -18,7 +18,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { isAdminRole, normalizeRoleCode } from "@/lib/rbac/access-control";
+import { ROLE_LABELS } from "@/lib/rbac/default-roles";
 import { AlertCircle, CheckCircle, Shield, Info, UserPlus } from "lucide-react";
+import { paraData } from '@/lib/datas';
+import { EscolhaEspecialidades } from '@/components/especialidades/EscolhaEspecialidades';
 
 export default function ProfissionalModal({ profissional, onClose }) {
   const queryClient = useQueryClient();
@@ -36,7 +40,7 @@ export default function ProfissionalModal({ profissional, onClose }) {
     data_nascimento: '',
 
     tipo_profissional: 'profissional_saude',
-    role: 'user', // Default role
+    role: 'PROFISSIONAL', // Perfil padrão
     password: '' // Campo para senha provisória
   });
 
@@ -62,6 +66,7 @@ export default function ProfissionalModal({ profissional, onClose }) {
         telefone: data.telefone,
         cpf: data.cpf,
         especialidade: data.especialidade,
+        especialidades: data.especialidades,
         registro_profissional: data.registro_profissional,
         endereco: data.endereco,
         data_nascimento: data.data_nascimento,
@@ -77,7 +82,7 @@ export default function ProfissionalModal({ profissional, onClose }) {
       return await base44.auth.adminCreateUser(userData.email, password, userData);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['profissionais']);
+      queryClient.invalidateQueries({ queryKey: ['profissionais'] });
       setSuccess(true);
       setTimeout(() => {
         onClose();
@@ -91,25 +96,32 @@ export default function ProfissionalModal({ profissional, onClose }) {
 
   const updateProfissionalMutation = useMutation({
     mutationFn: async (data) => {
-      // Se houver senha e o usuário for admin, tenta atualizar a senha via shim (Auth)
-      if (data.password && data.password.length >= 6) {
-        try {
-          await base44.auth.adminUpdateUser(profissional.id, data.password, null);
-        } catch (e) {
-          console.error("Failed to update password:", e);
-        }
+      // Só os campos deste formulário: a senha nunca vai para a tabela de usuários.
+      const updatePayload = {
+        full_name: data.full_name,
+        telefone: data.telefone,
+        cpf: data.cpf,
+        especialidade: data.especialidade,
+        especialidades: data.especialidades,
+        registro_profissional: data.registro_profissional,
+        endereco: data.endereco,
+        data_nascimento: data.data_nascimento,
+        tipo_profissional: data.tipo_profissional
+      };
+      // role_id nulo faz valer o perfil padrão do código escolhido.
+      if (data.role !== profissional.role) {
+        updatePayload.role = data.role;
+        updatePayload.role_id = null;
       }
 
-      // Ensure role is included in the update payload
-      const updatePayload = {
-        ...data,
-        role: data.role // Explicitly ensure role is updated
-      };
-
-      return await base44.entities.User.update(profissional.id, updatePayload);
+      const atualizado = await base44.entities.User.update(profissional.id, updatePayload);
+      if (data.password) {
+        await base44.auth.adminUpdateUser(profissional.id, data.password, null);
+      }
+      return atualizado;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['profissionais']);
+      queryClient.invalidateQueries({ queryKey: ['profissionais'] });
       setSuccess(true);
       setTimeout(() => {
         onClose();
@@ -138,8 +150,8 @@ export default function ProfissionalModal({ profissional, onClose }) {
         return;
       }
 
-      if (!formData.especialidade) {
-        setError('Especialidade é obrigatória');
+      if (formData.tipo_profissional === 'profissional_saude' && !formData.especialidades?.length) {
+        setError('Marque ao menos uma especialidade');
         return;
       }
 
@@ -150,7 +162,7 @@ export default function ProfissionalModal({ profissional, onClose }) {
     }
   };
 
-  const isAdmin = currentUser?.role === 'admin';
+  const isAdmin = isAdminRole(currentUser?.role);
 
   const getTipoProfissionalLabel = (tipo) => {
     const labels = {
@@ -161,16 +173,7 @@ export default function ProfissionalModal({ profissional, onClose }) {
     return labels[tipo] || tipo;
   };
 
-  const getRoleLabel = (role) => {
-    const labels = {
-      admin: "Administrador",
-      user: "Usuário Comum",
-      profissional: "Profissional",
-      secretaria: "Secretária",
-      paciente: "Paciente"
-    };
-    return labels[role] || role;
-  };
+  const getRoleLabel = (role) => ROLE_LABELS[role] || role;
 
 
 
@@ -235,35 +238,10 @@ export default function ProfissionalModal({ profissional, onClose }) {
                     {profissional.tipo_profissional && (
                       <p><strong>Tipo:</strong> {getTipoProfissionalLabel(profissional.tipo_profissional)}</p>
                     )}
-                    <p><strong>Data de Cadastro:</strong> {new Date(profissional.created_date).toLocaleDateString('pt-BR')}</p>
+                    <p><strong>Data de Cadastro:</strong> {paraData(profissional.created_date).toLocaleDateString('pt-BR')}</p>
                   </div>
                 </AlertDescription>
               </Alert>
-
-              {isAdmin && (
-                <div className="space-y-2">
-                  <Label className="text-purple-700 font-semibold">Perfil de Acesso (Super Admin)</Label>
-                  <Select
-                    value={formData.role}
-                    onValueChange={(val) => setFormData({ ...formData, role: val })}
-                  >
-                    <SelectTrigger className="border-purple-200 bg-purple-50">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="user">Usuário Comum</SelectItem>
-                      <SelectItem value="profissional">Profissional</SelectItem>
-                      <SelectItem value="secretaria">Secretária</SelectItem>
-                      <SelectItem value="paciente">Paciente</SelectItem>
-                      <SelectItem value="admin">Administrador</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <p className="text-xs text-purple-600">
-                    <strong>Admin:</strong> Acesso total.<br />
-                    <strong>Outros:</strong> Perfis específicos de acesso.
-                  </p>
-                </div>
-              )}
             </>
           )}
 
@@ -332,16 +310,12 @@ export default function ProfissionalModal({ profissional, onClose }) {
             <div className="space-y-2">
               <Label className="text-slate-800 font-semibold">Função no Sistema</Label>
               <Select
-                value={formData.role === 'admin' ? 'admin' :
-                  formData.role === 'profissional' ? 'profissional' :
-                    formData.role === 'secretaria' ? 'secretaria' :
-                      formData.role === 'paciente' ? 'paciente' :
-                        'profissional'} // Default fallback
+                value={normalizeRoleCode(formData.role)}
                 onValueChange={(val) => {
                   let tipo = 'profissional_saude';
-                  if (val === 'admin') tipo = 'administrativo';
-                  if (val === 'secretaria') tipo = 'secretaria';
-                  if (val === 'paciente') tipo = 'paciente';
+                  if (['SUPER_ADMIN', 'DIRETORIA', 'FINANCEIRO'].includes(val)) tipo = 'administrativo';
+                  if (val === 'SECRETARIA') tipo = 'secretaria';
+                  if (val === 'PACIENTE') tipo = 'paciente';
 
                   setFormData({
                     ...formData,
@@ -354,10 +328,12 @@ export default function ProfissionalModal({ profissional, onClose }) {
                   <SelectValue placeholder="Selecione a função" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="profissional">Profissional de Saúde (Médico, Físio, etc)</SelectItem>
-                  <SelectItem value="secretaria">Secretária / Recepção</SelectItem>
-                  <SelectItem value="admin">Administrador do Sistema</SelectItem>
-                  <SelectItem value="paciente">Paciente</SelectItem>
+                  <SelectItem value="PROFISSIONAL">Profissional de Saúde (Médico, Físio, etc)</SelectItem>
+                  <SelectItem value="SECRETARIA">Secretária / Recepção</SelectItem>
+                  <SelectItem value="FINANCEIRO">Financeiro</SelectItem>
+                  <SelectItem value="DIRETORIA">Diretoria Clínica</SelectItem>
+                  <SelectItem value="SUPER_ADMIN">Administrador do Sistema</SelectItem>
+                  <SelectItem value="PACIENTE">Paciente</SelectItem>
                 </SelectContent>
               </Select>
               <p className="text-xs text-slate-500">
@@ -393,15 +369,13 @@ export default function ProfissionalModal({ profissional, onClose }) {
               />
             </div>
 
-            <div className="space-y-2">
-              <Label className={!profissional ? "text-red-600" : ""}>
-                {!profissional && "* "}Especialidade
-              </Label>
-              <Input
-                value={formData.especialidade || ''}
-                onChange={(e) => setFormData({ ...formData, especialidade: e.target.value })}
-                placeholder="Ex: Psicologia, Fisioterapia, Medicina"
-                required={!profissional}
+            <div className="md:col-span-2">
+              <EscolhaEspecialidades
+                valor={formData.especialidades}
+                mudar={(especialidades, especialidade) => setFormData({ ...formData, especialidades, especialidade })}
+                dica={!formData.especialidades?.length && formData.especialidade
+                  ? `Hoje: ${formData.especialidade}. Marque para usar as fichas e os modelos da especialidade.`
+                  : 'Define as fichas e os modelos de documento que aparecem no prontuário.'}
               />
             </div>
 

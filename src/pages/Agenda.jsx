@@ -1,8 +1,8 @@
 import React, { useState, useMemo } from "react";
+import { ArquivoImagem } from "@/components/common/ArquivoImagem";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { createPageUrl } from "@/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -75,10 +75,16 @@ import {
 } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import AgendamentoModal from "@/components/agendamentos/AgendamentoModal";
+import { useAuth } from "@/lib/AuthContext";
+import { toast } from "@/components/ui/use-toast";
+import { consultasNoHorario } from "@/lib/modulos/agenda";
+import { assumirConsulta } from "@/lib/modulos/equipe-paciente";
+import { hojeISO } from '@/lib/datas';
 
 export default function Agenda() {
   const [periodoAtual, setPeriodoAtual] = useState(new Date());
   const [visualizacao, setVisualizacao] = useState('semanal');
+  const { user } = useAuth();
   const [profissionalSelecionado, setProfissionalSelecionado] = useState('todos');
   const [showModal, setShowModal] = useState(false);
   const [agendamentoSelecionado, setAgendamentoSelecionado] = useState(null);
@@ -103,16 +109,8 @@ export default function Agenda() {
   });
 
   const { data: profissionais = [] } = useQuery({
-    queryKey: ['profissionais'],
-    queryFn: async () => {
-      try {
-        const users = await base44.entities.User.list();
-        return users.filter(u => u.role === 'profissional_saude' || u.role === 'admin');
-      } catch (error) {
-        console.error("Error loading professionals:", error);
-        return [];
-      }
-    },
+    queryKey: ['profissionais-agenda'],
+    queryFn: () => base44.acessos.listarProfissionais(),
   });
 
   const { data: pagamentos = [] } = useQuery({
@@ -128,14 +126,18 @@ export default function Agenda() {
   const createAgendamento = useMutation({
     mutationFn: (data) => base44.entities.Agendamento.create(data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['agendamentos']);
+      queryClient.invalidateQueries({ queryKey: ['agendamentos'] });
     },
   });
 
   const updateAgendamento = useMutation({
     mutationFn: ({ id, data }) => base44.entities.Agendamento.update(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['agendamentos']);
+      queryClient.invalidateQueries({ queryKey: ['agendamentos'] });
+    },
+    onError: (error) => {
+      queryClient.invalidateQueries({ queryKey: ['agendamentos'] });
+      toast({ variant: 'destructive', title: 'Agendamento não alterado', description: /consulta às|não atende/.test(error?.message) ? error.message : 'Ele pode ser de outro profissional, que talvez tenha acabado de assumir.' });
     },
   });
 
@@ -146,43 +148,44 @@ export default function Agenda() {
       );
       return await Promise.all(promises);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries(['agendamentos']);
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['agendamentos'] });
     },
+    onError: (error) => toast({ variant: 'destructive', title: 'Parte da série não foi movida', description: error.message }),
   });
 
   const deleteAgendamento = useMutation({
     mutationFn: (id) => base44.entities.Agendamento.delete(id),
     onSuccess: () => {
-      queryClient.invalidateQueries(['agendamentos']);
+      queryClient.invalidateQueries({ queryKey: ['agendamentos'] });
     },
   });
 
   const createPagamento = useMutation({
     mutationFn: (data) => base44.entities.Pagamento.create(data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['pagamentos']);
+      queryClient.invalidateQueries({ queryKey: ['pagamentos'] });
     },
   });
 
   const updatePagamento = useMutation({
     mutationFn: ({ id, data }) => base44.entities.Pagamento.update(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['pagamentos']);
+      queryClient.invalidateQueries({ queryKey: ['pagamentos'] });
     },
   });
 
   const createNotaFiscalMutation = useMutation({
     mutationFn: (data) => base44.entities.NotaFiscal.create(data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['notas-fiscais']);
+      queryClient.invalidateQueries({ queryKey: ['notas-fiscais'] });
     },
   });
 
   const updateNotaFiscalMutation = useMutation({
     mutationFn: ({ id, data }) => base44.entities.NotaFiscal.update(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['notas-fiscais']);
+      queryClient.invalidateQueries({ queryKey: ['notas-fiscais'] });
     },
   });
 
@@ -289,25 +292,9 @@ export default function Agenda() {
     return format(dataFim, 'HH:mm');
   };
 
-  const verificarConflito = (novaData, novoHorario, duracao, agendamentoIdIgnorar, profissionalId) => {
-    const agendamentosConflitantes = agendamentos.filter(ag => {
-      if (ag.id === agendamentoIdIgnorar) return false;
-      if (!ag.data || ag.data !== novaData) return false;
-      if (profissionalId && ag.profissional_id !== professionalId) return false;
-
-      const [horaAg, minAg] = ag.horario.split(':').map(Number);
-      const [horaNovo, minNovo] = novoHorario.split(':').map(Number);
-
-      const inicioAg = horaAg * 60 + minAg;
-      const fimAg = inicioAg + (ag.duracao || 60);
-      const inicioNovo = horaNovo * 60 + minNovo;
-      const fimNovo = inicioNovo + duracao;
-
-      return (inicioNovo < fimAg && fimNovo > inicioAg);
-    });
-
-    return agendamentosConflitantes;
-  };
+  // Consulta sem profissional não ocupa a agenda de ninguém; cancelada e falta também não.
+  const verificarConflito = (data, horario, duracao, id, profissional_id) =>
+    consultasNoHorario(agendamentos, { data, horario, duracao, id, profissional_id });
 
   const handleMoverAgendamento = (agendamento, dia, hora) => {
     if (!agendamento || !agendamento.data) return;
@@ -343,7 +330,7 @@ export default function Agenda() {
   const handleConfirmMove = async (tipoMovimentacao) => {
     if (!moveData) return;
 
-    const { agendamento, novaData, novoHorario, agendamentosDaSerie, ehSerie } = moveData;
+    const { agendamento, novaData, novoHorario, agendamentosDaSerie, ehSerie, conflitos } = moveData;
 
     if (tipoMovimentacao === 'pontual' || !ehSerie) {
       await updateAgendamento.mutateAsync({
@@ -352,6 +339,8 @@ export default function Agenda() {
           ...agendamento,
           data: novaData,
           horario: novoHorario,
+          // Quem confirma a mudança depois do aviso de conflito está fazendo um encaixe.
+          encaixe: conflitos.length > 0,
           agendamento_serie_id: null
         }
       });
@@ -375,6 +364,12 @@ export default function Agenda() {
         };
       }).filter(Boolean);
 
+      const deOutros = agendamentos.filter(a => a.agendamento_serie_id !== agendamento.agendamento_serie_id);
+      const ocupados = updates.filter(u => !['cancelado', 'faltou', 'concluido'].includes(u.data.status) && consultasNoHorario(deOutros, u.data).length);
+      if (ocupados.length) {
+        toast({ variant: 'destructive', title: 'Série não movida', description: `Horário ocupado em ${ocupados.map(u => format(parseISO(u.data.data), 'dd/MM')).join(', ')}.` });
+        return;
+      }
       await updateMultipleAgendamentos.mutateAsync(updates);
     }
 
@@ -399,12 +394,10 @@ export default function Agenda() {
   const handleIniciarAtendimento = async (agendamento) => {
     await updateAgendamento.mutateAsync({
       id: agendamento.id,
-      data: { ...agendamento, status: 'em_atendimento' }
+      data: { ...agendamento, ...assumirConsulta(user, agendamento), status: 'em_atendimento' }
     });
 
-    const url = createPageUrl('Prontuarios') +
-      `?paciente_id=${agendamento.paciente_id}&agendamento_id=${agendamento.id}`;
-    navigate(url);
+    navigate(`/Atendimento?agendamento_id=${agendamento.id}`);
   };
 
   const handleAlterarStatus = async (agendamento, novoStatus) => {
@@ -436,6 +429,9 @@ export default function Agenda() {
 
     try {
       if (opcao === 'restaurar') {
+        // O substituto sai primeiro: os dois não cabem no mesmo horário.
+        await deleteAgendamento.mutateAsync(substituicaoParaCancelar.id);
+
         // Opção 1: Restaurar o agendamento original
         const agendamentoOriginalId = substituicaoParaCancelar.agendamento_original_id;
         
@@ -454,9 +450,6 @@ export default function Agenda() {
             });
           }
         }
-        
-        // Deletar o agendamento de substituição
-        await deleteAgendamento.mutateAsync(substituicaoParaCancelar.id);
       } else {
         // Opção 2: Apenas remover a substituição (deixar horário vazio)
         // Deletar o agendamento de substituição
@@ -505,7 +498,7 @@ export default function Agenda() {
             ...agendamentoParaSubstituir,
             paciente_id: pacienteSelecionado.id,
             paciente_nome: pacienteSelecionado.nome_completo,
-            valor: pacienteSelecionado.valor_consulta || agendamentoParaSubstituir.valor || 0,
+            valor: pacienteSelecionado.valor_sessao || agendamentoParaSubstituir.valor || 0,
             observacoes: `[SUBSTITUIÇÃO EDITADA] Este agendamento substituiu o horário do paciente ${agendamentoParaSubstituir.paciente_faltou_nome} que faltou. Editado em ${format(new Date(), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })} para ${pacienteSelecionado.nome_completo}.`
           }
         });
@@ -532,7 +525,7 @@ export default function Agenda() {
           duracao: agendamentoParaSubstituir.duracao,
           tipo_consulta: agendamentoParaSubstituir.tipo_consulta,
           status: 'confirmado',
-          valor: pacienteSelecionado.valor_consulta || agendamentoParaSubstituir.valor || 0,
+          valor: pacienteSelecionado.valor_sessao || agendamentoParaSubstituir.valor || 0,
           eh_substituicao: true,
           agendamento_original_id: agendamentoParaSubstituir.id,
           paciente_faltou_id: agendamentoParaSubstituir.paciente_id,
@@ -563,7 +556,7 @@ export default function Agenda() {
           ...pagamento,
           status: 'pago',
           valor_pago: pagamento.valor,
-          data_pagamento: new Date().toISOString().split('T')[0]
+          data_pagamento: hojeISO()
         }
       });
     } else {
@@ -573,7 +566,7 @@ export default function Agenda() {
         paciente_nome: agendamento.paciente_nome,
         valor: agendamento.valor || 0,
         valor_pago: agendamento.valor || 0,
-        data_pagamento: new Date().toISOString().split('T')[0],
+        data_pagamento: hojeISO(),
         data_vencimento: agendamento.data,
         status: 'pago',
         tipo: 'consulta',
@@ -593,7 +586,7 @@ export default function Agenda() {
           status: novoStatus,
           ...(novoStatus === 'pago' && {
             valor_pago: pagamento.valor,
-            data_pagamento: new Date().toISOString().split('T')[0]
+            data_pagamento: hojeISO()
           })
         }
       });
@@ -604,7 +597,7 @@ export default function Agenda() {
         paciente_nome: agendamento.paciente_nome,
         valor: agendamento.valor || 0,
         valor_pago: novoStatus === 'pago' ? (agendamento.valor || 0) : 0,
-        data_pagamento: novoStatus === 'pago' ? new Date().toISOString().split('T')[0] : null,
+        data_pagamento: novoStatus === 'pago' ? hojeISO() : null,
         data_vencimento: agendamento.data,
         status: novoStatus,
         tipo: 'consulta',
@@ -626,7 +619,7 @@ export default function Agenda() {
       paciente_id: agendamento.paciente_id,
       paciente_nome: agendamento.paciente_nome,
       mes_referencia: mesRef,
-      data_emissao: new Date().toISOString().split('T')[0],
+      data_emissao: hojeISO(),
       valor_total: agendamento.valor || 0,
       quantidade_consultas: 1,
       descricao_servicos: `Consulta - ${agendamento.tipo_consulta}`,
@@ -786,8 +779,8 @@ export default function Agenda() {
                                 <div className="flex items-center justify-between gap-1.5 mb-1">
                                   <div className="flex items-center gap-2 flex-1 min-w-0">
                                     {paciente?.foto_url ? (
-                                      <img 
-                                        src={paciente.foto_url}
+                                      <ArquivoImagem 
+                                        caminho={paciente.foto_url}
                                         alt={agendamento.paciente_nome}
                                         className="w-7 h-7 rounded-full object-cover border border-white shadow-sm flex-shrink-0"
                                       />
@@ -1197,8 +1190,8 @@ export default function Agenda() {
                             >
                               <div className="flex items-center gap-1">
                                 {paciente?.foto_url ? (
-                                  <img
-                                    src={paciente.foto_url}
+                                  <ArquivoImagem
+                                    caminho={paciente.foto_url}
                                     alt={agendamento.paciente_nome}
                                     className="w-3 h-3 rounded-full object-cover flex-shrink-0"
                                   />
@@ -1236,12 +1229,14 @@ export default function Agenda() {
   };
 
   return (
-    <div className="h-screen flex flex-col bg-slate-50">
-      <div className="bg-white border-b border-slate-200 px-6 py-4">
-        <div className="flex items-center justify-between mb-4">
+    <div className="w-full flex flex-col gap-4 pb-8">
+      <div className="bg-white border border-slate-200/80 rounded-2xl p-5">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
           <div className="flex items-center gap-4">
-            <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-              <Calendar className="w-7 h-7 text-cyan-600" />
+            <h1 className="text-base font-extrabold uppercase tracking-tight text-slate-900 flex items-center gap-2.5">
+              <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#1B365D] to-sky-700 text-white flex items-center justify-center shadow-sm">
+                <Calendar className="w-5 h-5" />
+              </span>
               Agenda
             </h1>
 
@@ -1705,7 +1700,6 @@ export default function Agenda() {
         <AgendamentoModal
           agendamento={agendamentoSelecionado}
           pacientes={pacientes}
-          profissionais={profissionais}
           onClose={() => {
             setShowModal(false);
             setAgendamentoSelecionado(null);

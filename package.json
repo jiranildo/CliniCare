@@ -8,7 +8,10 @@
     "build": "vite build",
     "lint": "eslint .",
     "typecheck": "tsc -p ./jsconfig.json",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:rls": "node --test tests/rls/",
+    "test:formularios": "node --test tests/formularios/",
+    "test": "node --test tests/rls/ tests/formularios/ tests/ia/ tests/datas/ tests/modulos/"
   },
   "dependencies": {
     "@base44/sdk": "^0.8.3",
@@ -74,6 +77,7 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@eslint/js": "^9.19.0",
     "@types/node": "^22.13.5",
     "@types/react": "^18.2.66",

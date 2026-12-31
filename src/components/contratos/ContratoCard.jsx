@@ -12,14 +12,15 @@ import {
   AlertCircle,
   Download
 } from "lucide-react";
-import { format, differenceInDays } from "date-fns";
+import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { diasAte, paraData } from '@/lib/datas';
 
 export default function ContratoCard({ contrato, onEdit, onDelete, statusConfig }) {
   const StatusIcon = statusConfig[contrato.status]?.icon || FileText;
   
   const diasRestantes = contrato.data_termino 
-    ? differenceInDays(new Date(contrato.data_termino), new Date())
+    ? diasAte(contrato.data_termino)
     : null;
 
   const vencendoEm30Dias = diasRestantes !== null && diasRestantes > 0 && diasRestantes <= 30;
@@ -80,7 +81,7 @@ export default function ContratoCard({ contrato, onEdit, onDelete, statusConfig 
           <div>
             <p className="text-xs text-slate-500">Início</p>
             <p className="text-sm font-semibold text-slate-700">
-              {format(new Date(contrato.data_inicio), "dd/MM/yyyy")}
+              {format(paraData(contrato.data_inicio), "dd/MM/yyyy")}
             </p>
           </div>
           {contrato.data_termino && (
@@ -89,7 +90,7 @@ export default function ContratoCard({ contrato, onEdit, onDelete, statusConfig 
               <p className={`text-sm font-semibold ${
                 vencendoEm30Dias ? 'text-amber-700' : 'text-slate-700'
               }`}>
-                {format(new Date(contrato.data_termino), "dd/MM/yyyy")}
+                {format(paraData(contrato.data_termino), "dd/MM/yyyy")}
               </p>
             </div>
           )}

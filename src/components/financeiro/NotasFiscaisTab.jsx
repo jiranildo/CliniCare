@@ -7,6 +7,7 @@ import { Plus, Calendar, DollarSign, User, Edit, Trash2, Receipt, FileText } fro
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import NotaFiscalModal from "@/components/financeiro/NotaFiscalModal";
+import { paraData } from '@/lib/datas';
 
 const statusColors = {
   emitida: "bg-green-100 text-green-700 border-green-200",
@@ -35,7 +36,7 @@ export default function NotasFiscaisTab() {
   const deleteNota = useMutation({
     mutationFn: (id) => base44.entities.NotaFiscal.delete(id),
     onSuccess: () => {
-      queryClient.invalidateQueries(['notas-fiscais']);
+      queryClient.invalidateQueries({ queryKey: ['notas-fiscais'] });
     },
   });
 
@@ -122,7 +123,7 @@ export default function NotasFiscaisTab() {
                       </div>
                       {nota.mes_referencia && (
                         <span className="px-2 py-0.5 bg-purple-100 text-purple-700 rounded text-xs">
-                          Ref: {format(new Date(nota.mes_referencia + '-01'), "MMM/yyyy", { locale: ptBR })}
+                          Ref: {format(paraData(nota.mes_referencia + '-01'), "MMM/yyyy", { locale: ptBR })}
                         </span>
                       )}
                       {nota.quantidade_consultas && (

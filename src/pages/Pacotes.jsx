@@ -35,7 +35,7 @@ export default function Pacotes() {
   const deletePacote = useMutation({
     mutationFn: (id) => base44.entities.PacoteServico.delete(id),
     onSuccess: () => {
-      queryClient.invalidateQueries(['pacotes']);
+      queryClient.invalidateQueries({ queryKey: ['pacotes'] });
     },
   });
 
@@ -67,7 +67,7 @@ export default function Pacotes() {
   };
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="w-full space-y-6 pb-12">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
@@ -205,15 +205,15 @@ export default function Pacotes() {
                     <div className="flex items-center justify-between py-2 border-t">
                       <span className="text-sm text-slate-600">Valor Base</span>
                       <span className="text-lg font-bold text-green-600">
-                        R$ {(pacote.valor_base || 0).toFixed(2)}
+                        R$ {(pacote.valor_total || 0).toFixed(2)}
                       </span>
                     </div>
 
-                    {pacote.quantidade_consultas && (
+                    {pacote.quantidade_sessoes && (
                       <div className="flex items-center justify-between">
                         <span className="text-xs text-slate-500">Consultas</span>
                         <span className="text-sm font-semibold text-slate-700">
-                          {pacote.quantidade_consultas}x
+                          {pacote.quantidade_sessoes}x
                         </span>
                       </div>
                     )}

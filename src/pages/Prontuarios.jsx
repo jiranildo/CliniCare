@@ -1,19 +1,27 @@
 import React, { useState, useEffect } from "react";
+import { ArquivoImagem } from "@/components/common/ArquivoImagem";
 import { base44 } from "@/api/base44Client";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FileText, Search, Users, User, ClipboardList, Activity, Sparkles } from "lucide-react";
+import { FileText, Search, Users, User, ClipboardList, Activity, FileSignature, Smile, Sparkles } from "lucide-react";
 import ProntuarioFichaPaciente from "@/components/prontuarios/ProntuarioFichaPaciente";
 import ProntuarioAnamneseTab from "@/components/prontuarios/ProntuarioAnamneseTab";
 import ProntuarioEvolucoesTab from "@/components/prontuarios/ProntuarioEvolucoesTab";
+import PacienteAcessosButton from "@/components/prontuarios/PacienteAcessosButton";
+import ProntuarioDocumentosTab from "@/components/prontuarios/ProntuarioDocumentosTab";
 import ProntuarioRelatoriosTab from "@/components/prontuarios/ProntuarioRelatoriosTab";
+import ProntuarioDentesTab from "@/components/prontuarios/ProntuarioDentesTab";
+import { useAuth } from "@/lib/AuthContext";
+import { usaMapaDosDentes } from "@/lib/modulos/odontograma";
+import { useLista } from "@/lib/modulos/use-dados";
+import { cn } from "@/lib/utils";
+import { paraData } from '@/lib/datas';
 
 export default function Prontuarios() {
   const [searchTerm, setSearchTerm] = useState('');
   const [pacienteSelecionado, setPacienteSelecionado] = useState(null);
-  const [agendamentoInicial, setAgendamentoInicial] = useState(null);
 
   const { data: pacientes = [], isLoading } = useQuery({
     queryKey: ['pacientes'],
@@ -37,27 +45,24 @@ export default function Prontuarios() {
     enabled: !!pacienteSelecionado,
   });
 
+  // Quem não é da área também vê a aba se o paciente já tiver registros nela.
+  const { user } = useAuth();
+  const { linhas: especialidades } = useLista('Especialidade', 'nome');
+  const { linhas: registrosDentais } = useLista('RegistroDental', '-created_at', { filtro: { paciente_id: pacienteSelecionado?.id } });
+  const comDentes = registrosDentais.length > 0 || usaMapaDosDentes(especialidades, user?.especialidades);
+
   // Detectar parâmetros da URL e selecionar paciente automaticamente
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
     const pacienteId = urlParams.get('paciente_id');
-    const agendamentoId = urlParams.get('agendamento_id');
 
     if (pacienteId && pacientes.length > 0) {
       const paciente = pacientes.find(p => p.id === pacienteId);
       if (paciente) {
         setPacienteSelecionado(paciente);
-
-        // Se tem agendamento_id, buscar o agendamento
-        if (agendamentoId && agendamentos.length > 0) {
-          const agendamento = agendamentos.find(a => a.id === agendamentoId);
-          if (agendamento) {
-            setAgendamentoInicial(agendamento);
-          }
-        }
       }
     }
-  }, [pacientes, agendamentos]);
+  }, [pacientes]);
 
   const pacientesFiltrados = pacientes.filter(p =>
     p.nome_completo?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -74,7 +79,7 @@ export default function Prontuarios() {
     : [];
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="w-full space-y-6 pb-12">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
@@ -85,7 +90,7 @@ export default function Prontuarios() {
         </div>
       </div>
 
-      <div className="grid lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
         {/* Lista de Pacientes */}
         <div className="lg:col-span-1">
           <Card className="border-none shadow-lg sticky top-6">
@@ -118,7 +123,6 @@ export default function Prontuarios() {
                       key={paciente.id}
                       onClick={() => {
                         setPacienteSelecionado(paciente);
-                        setAgendamentoInicial(null);
                       }}
                       className={`w-full text-left p-3 rounded-lg transition-all ${pacienteSelecionado?.id === paciente.id
                         ? 'bg-gradient-to-r from-cyan-500 to-teal-500 text-white shadow-lg'
@@ -127,8 +131,8 @@ export default function Prontuarios() {
                     >
                       <div className="flex items-center gap-3">
                         {paciente.foto_url ? (
-                          <img
-                            src={paciente.foto_url}
+                          <ArquivoImagem
+                            caminho={paciente.foto_url}
                             alt={paciente.nome_completo}
                             className="w-10 h-10 rounded-full object-cover border border-white shadow-sm flex-shrink-0"
                           />
@@ -163,7 +167,7 @@ export default function Prontuarios() {
         </div>
 
         {/* Área de Prontuário */}
-        <div className="lg:col-span-3">
+        <div className="lg:col-span-3 min-w-0">
           {!pacienteSelecionado ? (
             <Card className="border-none shadow-lg">
               <CardContent className="text-center py-20">
@@ -183,8 +187,8 @@ export default function Prontuarios() {
                 <div className="mb-6 pb-6 border-b">
                   <div className="flex items-start gap-4">
                     {pacienteSelecionado.foto_url ? (
-                      <img
-                        src={pacienteSelecionado.foto_url}
+                      <ArquivoImagem
+                        caminho={pacienteSelecionado.foto_url}
                         alt={pacienteSelecionado.nome_completo}
                         className="w-16 h-16 rounded-full object-cover border-4 border-white shadow-lg"
                       />
@@ -202,7 +206,7 @@ export default function Prontuarios() {
                           <span>CPF: {pacienteSelecionado.cpf}</span>
                         )}
                         {pacienteSelecionado.data_nascimento && (
-                          <span>• Nascimento: {new Date(pacienteSelecionado.data_nascimento).toLocaleDateString('pt-BR')}</span>
+                          <span>• Nascimento: {paraData(pacienteSelecionado.data_nascimento).toLocaleDateString('pt-BR')}</span>
                         )}
                         {pacienteSelecionado.telefone && (
                           <span>• {pacienteSelecionado.telefone}</span>
@@ -216,12 +220,13 @@ export default function Prontuarios() {
                         </div>
                       )}
                     </div>
+                    <PacienteAcessosButton key={pacienteSelecionado.id} paciente={pacienteSelecionado} />
                   </div>
                 </div>
 
                 {/* Tabs do Prontuário */}
                 <Tabs defaultValue="ficha" className="w-full">
-                  <TabsList className="grid w-full grid-cols-4 bg-slate-100">
+                  <TabsList className={cn("grid h-auto w-full grid-cols-2 bg-slate-100", comDentes ? "sm:grid-cols-6" : "sm:grid-cols-5")}>
                     <TabsTrigger
                       value="ficha"
                       className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-cyan-500 data-[state=active]:to-teal-500 data-[state=active]:text-white gap-2"
@@ -242,6 +247,22 @@ export default function Prontuarios() {
                     >
                       <Activity className="w-4 h-4" />
                       Atendimento
+                    </TabsTrigger>
+                    {comDentes && (
+                      <TabsTrigger
+                        value="dentes"
+                        className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-cyan-500 data-[state=active]:to-teal-500 data-[state=active]:text-white gap-2"
+                      >
+                        <Smile className="w-4 h-4" />
+                        Dentes
+                      </TabsTrigger>
+                    )}
+                    <TabsTrigger
+                      value="documentos"
+                      className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-cyan-500 data-[state=active]:to-teal-500 data-[state=active]:text-white gap-2"
+                    >
+                      <FileSignature className="w-4 h-4" />
+                      Documentos
                     </TabsTrigger>
                     <TabsTrigger
                       value="relatorios"
@@ -264,19 +285,24 @@ export default function Prontuarios() {
                   </TabsContent>
 
                   <TabsContent value="evolucoes" className="mt-6">
-                    <ProntuarioEvolucoesTab
-                      paciente={pacienteSelecionado}
-                      agendamentos={agendamentos}
-                      agendamentoInicial={agendamentoInicial}
-                      onAgendamentoProcessado={() => setAgendamentoInicial(null)}
-                    />
+                    <ProntuarioEvolucoesTab paciente={pacienteSelecionado} />
+                  </TabsContent>
+
+                  {comDentes && (
+                    <TabsContent value="dentes" className="mt-6">
+                      <ProntuarioDentesTab key={pacienteSelecionado.id} paciente={pacienteSelecionado} evolucoes={evolucoesDoPaciente} />
+                    </TabsContent>
+                  )}
+
+                  <TabsContent value="documentos" className="mt-6">
+                    <ProntuarioDocumentosTab key={pacienteSelecionado.id} paciente={pacienteSelecionado} />
                   </TabsContent>
 
                   <TabsContent value="relatorios" className="mt-6">
                     <ProntuarioRelatoriosTab
                       paciente={pacienteSelecionado}
                       anamneses={anamnesesDoPaciente}
-                      evolucoes={evolucoesDoPaciente}
+                      evolucoes={evolucoesDoPaciente.filter(e => e.status !== 'rascunho')}
                     />
                   </TabsContent>
                 </Tabs>

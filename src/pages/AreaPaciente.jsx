@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { ArquivoImagem } from "@/components/common/ArquivoImagem";
 import { base44 } from "@/api/base44Client";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -6,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-import AgendamentoModal from "@/components/agendamentos/AgendamentoModal";
 import {
   Calendar,
   FileText,
@@ -23,18 +23,15 @@ import {
   Search,
   ArrowRight
 } from "lucide-react";
-import { format, parseISO, isFuture, isToday, isPast } from "date-fns";
+import { format, parseISO, isFuture, isToday } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { paraData, vencida } from '@/lib/datas';
 
 export default function AreaPaciente() {
   const [user, setUser] = useState(null);
   const [paciente, setPaciente] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-
-  // Modal states
-  const [showAgendamentoModal, setShowAgendamentoModal] = useState(false);
-  const [agendamentoSelecionado, setAgendamentoSelecionado] = useState(null);
 
   useEffect(() => {
     const loadUser = async () => {
@@ -113,17 +110,6 @@ export default function AreaPaciente() {
     enabled: !!paciente,
   });
 
-  const { data: profissionais = [] } = useQuery({
-    queryKey: ['profissionais-ativos'],
-    queryFn: async () => {
-      // Fetch all professionals. If there is an 'active' flag, filter by it.
-      // Assuming list returns all. 
-      const all = await base44.entities.Profissional.list('full_name');
-      return all;
-    },
-    enabled: !!paciente
-  });
-
   const handleSelecionarPaciente = (pacienteSelecionado) => {
     localStorage.setItem('admin_paciente_selecionado', pacienteSelecionado.id);
     setPaciente(pacienteSelecionado);
@@ -132,16 +118,6 @@ export default function AreaPaciente() {
   const handleVoltarSelecao = () => {
     localStorage.removeItem('admin_paciente_selecionado');
     setPaciente(null);
-  };
-
-  const handleNovoAgendamento = () => {
-    setAgendamentoSelecionado({
-      paciente_id: paciente.id,
-      paciente_nome: paciente.nome_completo,
-      status: 'agendado',
-      tipo_consulta: 'retorno' // Default
-    });
-    setShowAgendamentoModal(true);
   };
 
   // Se é admin e não selecionou paciente, mostrar lista de seleção
@@ -153,8 +129,8 @@ export default function AreaPaciente() {
     );
 
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-teal-50/20 p-6">
-        <div className="max-w-6xl mx-auto space-y-6">
+      <div className="w-full">
+        <div className="w-full space-y-6 pb-12">
           <div>
             <h1 className="text-3xl font-bold text-slate-800">
               Selecione um Paciente 👤
@@ -190,8 +166,8 @@ export default function AreaPaciente() {
                       className="flex items-center gap-4 p-4 bg-slate-50 rounded-lg border hover:border-cyan-500 hover:shadow-md transition-all cursor-pointer group"
                     >
                       {p.foto_url ? (
-                        <img
-                          src={p.foto_url}
+                        <ArquivoImagem
+                          caminho={p.foto_url}
                           alt={p.nome_completo}
                           className="w-16 h-16 rounded-full object-cover border-2 border-white shadow-md"
                         />
@@ -227,7 +203,7 @@ export default function AreaPaciente() {
 
   if (!user || !paciente) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-blue-50/30 to-teal-50/20">
+      <div className="min-h-[60vh] flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-cyan-600 mx-auto mb-4"></div>
           <p className="text-slate-600">Carregando seus dados...</p>
@@ -277,8 +253,8 @@ export default function AreaPaciente() {
   ];
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-teal-50/20 p-6">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className="w-full">
+      <div className="w-full space-y-6 pb-12">
         {/* Header */}
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
@@ -290,13 +266,11 @@ export default function AreaPaciente() {
             </p>
           </div>
           <div className="flex gap-2">
-            <Button
-              onClick={handleNovoAgendamento}
-              className="bg-cyan-600 hover:bg-cyan-700 text-white"
-            >
-              <Calendar className="w-4 h-4 mr-2" />
-              Novo Agendamento
-            </Button>
+            {!isAdmin && (
+              <Button asChild className="bg-cyan-600 hover:bg-cyan-700 text-white">
+                <Link to={`${createPageUrl("MeusAgendamentos")}?novo=1`}><Calendar className="w-4 h-4 mr-2" /> Agendar consulta</Link>
+              </Button>
+            )}
 
             {isAdmin && (
               <Button
@@ -328,8 +302,8 @@ export default function AreaPaciente() {
           <CardContent className="p-6">
             <div className="flex flex-col md:flex-row gap-6">
               {paciente.foto_url ? (
-                <img
-                  src={paciente.foto_url}
+                <ArquivoImagem
+                  caminho={paciente.foto_url}
                   alt={paciente.nome_completo}
                   className="w-24 h-24 rounded-full object-cover border-4 border-white shadow-lg"
                 />
@@ -447,8 +421,8 @@ export default function AreaPaciente() {
                   <div className="bg-white p-3 rounded-lg">
                     <p className="text-xs text-slate-500">Vigência</p>
                     <p className="text-sm font-semibold text-slate-800">
-                      {contrato.data_inicio && format(new Date(contrato.data_inicio), "dd/MM/yyyy")}
-                      {contrato.data_termino && ` - ${format(new Date(contrato.data_termino), "dd/MM/yyyy")}`}
+                      {contrato.data_inicio && format(paraData(contrato.data_inicio), "dd/MM/yyyy")}
+                      {contrato.data_termino && ` - ${format(paraData(contrato.data_termino), "dd/MM/yyyy")}`}
                     </p>
                   </div>
                 </div>
@@ -489,7 +463,7 @@ export default function AreaPaciente() {
                       </div>
                       <div>
                         <p className="font-semibold text-slate-800">
-                          {agendamento.profissional_nome}
+                          {agendamento.profissional_nome || 'Qualquer profissional'}
                         </p>
                         <p className="text-sm text-slate-600">
                           {format(parseISO(agendamento.data), "EEEE, dd/MM/yyyy", { locale: ptBR })} às {agendamento.horario}
@@ -536,11 +510,11 @@ export default function AreaPaciente() {
                         R$ {(pagamento.valor || 0).toFixed(2)}
                       </p>
                       <p className="text-sm text-slate-600">
-                        Vencimento: {format(new Date(pagamento.data_vencimento), "dd/MM/yyyy")}
+                        Vencimento: {format(paraData(pagamento.data_vencimento), "dd/MM/yyyy")}
                       </p>
                     </div>
                     <div>
-                      {isPast(new Date(pagamento.data_vencimento)) ? (
+                      {vencida(pagamento.data_vencimento) ? (
                         <span className="px-3 py-1 bg-red-100 text-red-700 rounded-full text-xs font-semibold">
                           Atrasado
                         </span>
@@ -555,15 +529,6 @@ export default function AreaPaciente() {
               </div>
             </CardContent>
           </Card>
-        )}
-
-        {showAgendamentoModal && paciente && (
-          <AgendamentoModal
-            agendamento={agendamentoSelecionado}
-            pacientes={[paciente]}
-            profissionais={profissionais}
-            onClose={() => setShowAgendamentoModal(false)}
-          />
         )}
       </div>
     </div>

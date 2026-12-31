@@ -3,6 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Package, Edit, Trash2, AlertTriangle, MapPin, Calendar } from "lucide-react";
 import { format } from "date-fns";
+import { paraData } from '@/lib/datas';
 
 const categoriaColors = {
   medicamento: "bg-blue-100 text-blue-700",
@@ -96,7 +97,7 @@ export default function EstoqueCard({ item, onEdit, onDelete }) {
           {item.data_validade && (
             <div className="flex items-center gap-2 text-sm text-slate-600">
               <Calendar className="w-3 h-3" />
-              <span>Validade: {format(new Date(item.data_validade), "dd/MM/yyyy")}</span>
+              <span>Validade: {format(paraData(item.data_validade), "dd/MM/yyyy")}</span>
             </div>
           )}
 

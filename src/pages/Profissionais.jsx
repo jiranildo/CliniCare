@@ -34,6 +34,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { isAdminRole, normalizeRoleCode } from "@/lib/rbac/access-control";
 import ProfissionalModal from "@/components/profissionais/ProfissionalModal";
 import ProfissionalCard from "@/components/profissionais/ProfissionalCard";
 
@@ -63,7 +64,7 @@ export default function Profissionais() {
     queryFn: async () => {
       try {
         const users = await base44.entities.User.list('-created_date');
-        return users.filter(u => ['admin', 'user', 'profissional', 'secretaria', 'paciente'].includes(u.role));
+        return users.filter(u => normalizeRoleCode(u.role) !== 'PACIENTE');
       } catch (error) {
         console.error("Error loading professionals:", error);
         return [];
@@ -76,7 +77,7 @@ export default function Profissionais() {
       return await base44.entities.User.delete(id);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['profissionais']);
+      queryClient.invalidateQueries({ queryKey: ['profissionais'] });
       setDeletingProfissional(null);
     },
     onError: (error) => {
@@ -111,7 +112,7 @@ export default function Profissionais() {
   };
 
   const handleNovoProfissional = () => {
-    if (currentUser?.role !== 'admin') {
+    if (!isAdminRole(currentUser?.role)) {
       alert('Apenas administradores podem cadastrar novos profissionais.');
       return;
     }
@@ -132,14 +133,14 @@ export default function Profissionais() {
       p.tipo_profissional === 'profissional_saude' ||
       (!p.tipo_profissional && p.especialidade) // Para compatibilidade com dados antigos
     ).length,
-    admins: profissionais.filter(p => p.role === 'admin').length,
+    admins: profissionais.filter(p => isAdminRole(p.role)).length,
     secretarias: profissionais.filter(p => p.tipo_profissional === 'secretaria').length
   };
 
-  const isAdmin = currentUser?.role === 'admin';
+  const isAdmin = isAdminRole(currentUser?.role);
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="w-full space-y-6 pb-12">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">

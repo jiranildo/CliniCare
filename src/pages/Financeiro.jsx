@@ -19,6 +19,7 @@ import { ptBR } from "date-fns/locale";
 import PagamentosTab from "@/components/financeiro/PagamentosTab";
 import NotasFiscaisTab from "@/components/financeiro/NotasFiscaisTab";
 import GestaoFinanceiraPacientes from "@/components/financeiro/GestaoFinanceiraPacientes";
+import { paraData, vencida } from '@/lib/datas';
 
 export default function Financeiro() {
   const [activeTab, setActiveTab] = useViewPreference('financeiro-active-tab', 'gestao-pacientes');
@@ -43,7 +44,7 @@ export default function Financeiro() {
   const fimMes = endOfMonth(hoje);
 
   const pagamentosMes = pagamentos.filter(p => {
-    const data = new Date(p.data_pagamento || p.data_vencimento);
+    const data = paraData(p.data_pagamento || p.data_vencimento);
     return data >= inicioMes && data <= fimMes;
   });
 
@@ -57,8 +58,7 @@ export default function Financeiro() {
 
   const pagamentosAtrasados = pagamentos.filter(p => {
     if (p.status !== 'pendente') return false;
-    const vencimento = new Date(p.data_vencimento);
-    return vencimento < hoje;
+    return vencida(p.data_vencimento);
   }).length;
 
   const statCards = [
@@ -97,7 +97,7 @@ export default function Financeiro() {
   ];
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="w-full space-y-6 pb-12">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">

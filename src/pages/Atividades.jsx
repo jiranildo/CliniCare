@@ -24,6 +24,7 @@ import AtividadeModal from "@/components/atividades/AtividadeModal";
 import AtividadeCard from "@/components/atividades/AtividadeCard";
 import { useViewPreference } from "@/hooks/useViewPreference";
 import ViewHeader from "@/components/common/ViewHeader";
+import { paraData } from '@/lib/datas';
 
 export default function Atividades() {
   const [showModal, setShowModal] = useState(false);
@@ -46,14 +47,14 @@ export default function Atividades() {
   const deleteAtividade = useMutation({
     mutationFn: (id) => base44.entities.Atividade.delete(id),
     onSuccess: () => {
-      queryClient.invalidateQueries(['atividades']);
+      queryClient.invalidateQueries({ queryKey: ['atividades'] });
     },
   });
 
   const updateAtividade = useMutation({
     mutationFn: ({ id, data }) => base44.entities.Atividade.update(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['atividades']);
+      queryClient.invalidateQueries({ queryKey: ['atividades'] });
     },
   });
 
@@ -112,7 +113,7 @@ export default function Atividades() {
   };
 
   return (
-    <div className="p-6 md:p-8 space-y-6">
+    <div className="w-full space-y-6 pb-12">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold text-slate-800 flex items-center gap-3">
@@ -253,7 +254,7 @@ export default function Atividades() {
                     </div>
                   </TableCell>
                   <TableCell>{atividade.paciente_nome || 'N/A'}</TableCell>
-                  <TableCell>{atividade.data_prazo ? new Date(atividade.data_prazo).toLocaleDateString() : '-'}</TableCell>
+                  <TableCell>{atividade.data_prazo ? paraData(atividade.data_prazo).toLocaleDateString() : '-'}</TableCell>
                   <TableCell>
                     <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${atividade.status === 'concluido' ? 'bg-green-100 text-green-800' :
                       atividade.status === 'pendente' ? 'bg-amber-100 text-amber-800' :

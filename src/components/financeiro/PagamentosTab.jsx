@@ -4,9 +4,10 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Plus, Calendar, DollarSign, User, Edit, Trash2, CheckCircle } from "lucide-react";
-import { format, parseISO, isPast } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import PagamentoModal from "@/components/financeiro/PagamentoModal";
+import { hojeISO, vencida } from '@/lib/datas';
 
 const statusColors = {
   pendente: "bg-amber-100 text-amber-700 border-amber-200",
@@ -44,14 +45,14 @@ export default function PagamentosTab() {
   const deletePagamento = useMutation({
     mutationFn: (id) => base44.entities.Pagamento.delete(id),
     onSuccess: () => {
-      queryClient.invalidateQueries(['pagamentos']);
+      queryClient.invalidateQueries({ queryKey: ['pagamentos'] });
     },
   });
 
   const updatePagamento = useMutation({
     mutationFn: ({ id, data }) => base44.entities.Pagamento.update(id, data),
     onSuccess: () => {
-      queryClient.invalidateQueries(['pagamentos']);
+      queryClient.invalidateQueries({ queryKey: ['pagamentos'] });
     },
   });
 
@@ -73,7 +74,7 @@ export default function PagamentosTab() {
         ...pagamento,
         status: 'pago',
         valor_pago: pagamento.valor,
-        data_pagamento: new Date().toISOString().split('T')[0]
+        data_pagamento: hojeISO()
       }
     });
   };
@@ -84,7 +85,7 @@ export default function PagamentosTab() {
   };
 
   const getStatusAtualizado = (pagamento) => {
-    if (pagamento.status === 'pendente' && isPast(new Date(pagamento.data_vencimento))) {
+    if (pagamento.status === 'pendente' && vencida(pagamento.data_vencimento)) {
       return 'atrasado';
     }
     return pagamento.status;

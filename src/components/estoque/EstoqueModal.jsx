@@ -46,7 +46,7 @@ export default function EstoqueModal({ item, onClose }) {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['estoque']);
+      queryClient.invalidateQueries({ queryKey: ['estoque'] });
       onClose();
     },
   });

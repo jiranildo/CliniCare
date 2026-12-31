@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { base44 } from "@/api/base44Client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { FichaEspecialidade } from '@/components/especialidades/FichaEspecialidade';
+import { hojeISO } from '@/lib/datas';
 
 export default function ProntuarioModal({ prontuario, pacientes, agendamentos, pacienteId, onClose }) {
   const queryClient = useQueryClient();
@@ -29,7 +31,7 @@ export default function ProntuarioModal({ prontuario, pacientes, agendamentos, p
     profissional_id: '',
     profissional_nome: '',
     agendamento_id: '',
-    data_anamnese: new Date().toISOString().split('T')[0],
+    data_anamnese: hojeISO(),
     queixa_principal: '',
     historico_doenca_atual: '',
     historico_medico: '',
@@ -87,9 +89,9 @@ export default function ProntuarioModal({ prontuario, pacientes, agendamentos, p
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['anamneses']);
+      queryClient.invalidateQueries({ queryKey: ['anamneses'] });
       if (pacienteId) {
-        queryClient.invalidateQueries(['anamneses', pacienteId]);
+        queryClient.invalidateQueries({ queryKey: ['anamneses', pacienteId] });
       }
       onClose();
     },
@@ -99,6 +101,8 @@ export default function ProntuarioModal({ prontuario, pacientes, agendamentos, p
     e.preventDefault();
     await saveMutation.mutateAsync(formData);
   };
+
+  const mudarFicha = useCallback((ficha) => setFormData((atual) => ({ ...atual, ficha })), []);
 
   const handlePacienteChange = (pacienteId) => {
     const paciente = pacientes.find(p => p.id === pacienteId);
@@ -398,6 +402,8 @@ export default function ProntuarioModal({ prontuario, pacientes, agendamentos, p
               />
             </div>
           </div>
+
+          <FichaEspecialidade tipo="anamnese" valor={formData.ficha} mudar={mudarFicha} novo={!prontuario} />
 
           <div className="flex justify-end gap-3 pt-4 border-t">
             <Button type="button" variant="outline" onClick={onClose}>

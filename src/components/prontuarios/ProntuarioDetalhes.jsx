@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Edit, Trash2, Calendar, User, FileText, Activity, Heart } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { LeituraDaFicha } from '@/components/especialidades/FichaEspecialidade';
 
 export default function ProntuarioDetalhes({ prontuario, onEdit, onDelete, hideActions }) {
   return (
@@ -201,6 +202,8 @@ export default function ProntuarioDetalhes({ prontuario, onEdit, onDelete, hideA
               </p>
             </div>
           )}
+
+          <LeituraDaFicha ficha={prontuario.ficha} />
 
           {prontuario.observacoes && (
             <div>

@@ -45,7 +45,7 @@ export default function PagamentoModal({ pagamento, pacientes, onClose }) {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries(['pagamentos']);
+      queryClient.invalidateQueries({ queryKey: ['pagamentos'] });
       onClose();
     },
   });
@@ -61,7 +61,7 @@ export default function PagamentoModal({ pagamento, pacientes, onClose }) {
       ...formData,
       paciente_id: pacienteId,
       paciente_nome: paciente?.nome_completo || '',
-      valor: paciente?.valor_consulta || 0
+      valor: paciente?.valor_sessao || 0
     });
   };
 
