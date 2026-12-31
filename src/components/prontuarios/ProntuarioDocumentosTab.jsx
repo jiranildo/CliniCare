@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { FileText, Plus, Printer } from 'lucide-react';
+import { FileCheck2, FileText, Plus, Printer, Upload } from 'lucide-react';
 import { Etiqueta, Painel, Tabela } from '@/components/common/Blocos';
 import { CLASSE_CAMPO, FormularioModal } from '@/components/common/FormularioModal';
 import { Modal } from '@/components/common/Modal';
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { base44 } from '@/api/base44Client';
 import { toast } from '@/components/ui/use-toast';
 import { useAuth } from '@/lib/AuthContext';
+import { validarAssinado } from '@/lib/arquivos';
 import { hojeISO } from '@/lib/datas';
 import { relatorioDoPeriodo } from '@/lib/modulos/atendimento';
 import { modelosDoUso, modelosPara, preencher, valoresDasVariaveis } from '@/lib/modulos/especialidades';
@@ -107,7 +108,7 @@ function NovoDocumento({ paciente, evolucao, inicial, aoEmitir, aoFechar }) {
             <span>Mostrar no portal do paciente{!paciente.acesso_plataforma_ativo && <span className="text-slate-500"> (o acesso deste paciente ao portal ainda não foi liberado no cadastro)</span>}</span>
           </label>
           <p className="text-xs text-slate-500">
-            O cabeçalho da empresa, o nome e o CPF do paciente, a data e o seu nome entram sozinhos. Depois de emitido, o documento não muda. Imprima e assine à mão.
+            O cabeçalho da empresa, o nome e o CPF do paciente, a data e o seu nome entram sozinhos. Depois de emitido, o documento não muda. Imprima e assine à mão, ou salve em PDF, assine com seu certificado digital e use "Anexar assinado".
           </p>
           {aviso && <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{aviso}</p>}
           {!registro && <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Seu cadastro está sem registro profissional: o documento sairá com um espaço para preencher à mão.</p>}
@@ -144,6 +145,24 @@ export default function ProntuarioDocumentosTab({ paciente, evolucao }) {
     if (!r.total) throw new Error('Nenhum atendimento registrado neste período.');
     setNovo({ tipo: tipos.find((t) => t.uso === 'documento' && t.ativo !== false && /relat[óo]rio/i.test(t.nome))?.nome || '', titulo: 'Relatório de atendimentos', conteudo: r.texto });
   };
+  const seletor = useRef(null);
+  const [assinando, setAssinando] = useState(null);
+  const abrirAssinado = (d) => base44.arquivos.abrir(d.assinado_caminho).catch((e) => toast({ variant: 'destructive', title: 'PDF não aberto', description: e.message }));
+  const anexar = async (e) => {
+    const [file] = e.target.files;
+    e.target.value = '';
+    if (!file || !window.confirm(`Anexar "${file.name}" como via assinada de "${assinando.titulo}"? O sistema não confere a assinatura, e o arquivo não poderá ser trocado.`)) return;
+    let caminho;
+    try {
+      validarAssinado(file);
+      caminho = await base44.arquivos.enviar({ pacienteId: paciente.id, tipo: 'prontuario', file });
+      await salvar({ assinado_caminho: caminho }, assinando.id);
+      toast({ title: 'Via assinada anexada' });
+    } catch (erro) {
+      if (caminho) await base44.arquivos.remover(caminho).catch(() => {});
+      toast({ variant: 'destructive', title: 'Via assinada não anexada', description: erro.message });
+    }
+  };
   const podeCancelar = (d) => podeEmitir && !d.cancelado_em && (d.profissional_id === user?.id || isAdminRole(user?.role));
 
   return (
@@ -159,16 +178,20 @@ export default function ProntuarioDocumentosTab({ paciente, evolucao }) {
           { titulo: 'Tipo', valor: (d) => d.tipo },
           { titulo: 'Emitido em', valor: (d) => new Date(d.created_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) },
           { titulo: 'Profissional', valor: (d) => d.emissor?.profissional || '-' },
-          { titulo: 'Situação', valor: (d) => <Etiqueta cor={d.cancelado_em ? 'vermelho' : 'verde'}>{d.cancelado_em ? 'Cancelado' : 'Emitido'}</Etiqueta> },
+          { titulo: 'Situação', valor: (d) => <Etiqueta cor={d.cancelado_em ? 'vermelho' : 'verde'}>{d.cancelado_em ? 'Cancelado' : d.assinado_caminho ? 'PDF assinado' : 'Emitido'}</Etiqueta> },
           { titulo: 'Portal', valor: (d) => (d.liberado_em && !d.cancelado_em ? <Etiqueta cor="azul">No portal</Etiqueta> : '-') },
         ]} acoes={(d) => (
           <>
-            <Button size="sm" variant="outline" onClick={() => imprimirDocumento(d)}><Printer /> Imprimir</Button>
+            {d.assinado_caminho
+              ? <Button size="sm" variant="outline" onClick={() => abrirAssinado(d)}><FileCheck2 /> Ver assinado</Button>
+              : <Button size="sm" variant="outline" onClick={() => imprimirDocumento(d)}><Printer /> Imprimir</Button>}
+            {podeCancelar(d) && !d.assinado_caminho && <Button size="sm" variant="outline" onClick={() => { setAssinando(d); seletor.current.click(); }}><Upload /> Anexar assinado</Button>}
             {podeCancelar(d) && <Button size="sm" variant="outline" onClick={() => liberar(d)}>{d.liberado_em ? 'Tirar do portal' : 'Pôr no portal'}</Button>}
             {podeCancelar(d) && <Button size="sm" variant="outline" onClick={() => setCancelando(d)}>Cancelar</Button>}
           </>
         )} />
       </Painel>
+      <input ref={seletor} type="file" accept="application/pdf" className="hidden" aria-label="PDF assinado" onChange={anexar} />
       {periodo && <FormularioModal titulo="Relatório do período" campos={PERIODO} registro={{ de: hojeISO().slice(0, 8) + '01' }} textoSalvar="Montar relatório"
         aoSalvar={montarRelatorio} aoFechar={() => setPeriodo(false)}>
         <p className="text-sm text-slate-600">Reúne os atendimentos registrados. Você revisa e completa o texto antes de emitir.</p>

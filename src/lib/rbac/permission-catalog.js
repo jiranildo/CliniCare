@@ -103,7 +103,7 @@ export const ALL_SYSTEM_PERMISSIONS = [
       { code: 'security.password_policy.manage', label: 'Política de Senhas', description: 'Configura regras de complexidade e troca obrigatória.' },
       { code: 'audit.view', label: 'Ver Trilha de Auditoria', description: 'Consulta registros de ações e alterações do sistema.' },
       { code: 'clinica.manage', label: 'Editar Minha Empresa', description: 'Altera os dados cadastrais e fiscais da clínica.' },
-      { code: 'integracoes.manage', label: 'Gerenciar Integrações', description: 'Acessa a Central de Integração.' },
+      { code: 'integracoes.manage', label: 'Gerenciar Integrações', description: 'Acessa a Central de Integração: provedores, chaves, limites e consumo.' },
     ],
   },
 ];

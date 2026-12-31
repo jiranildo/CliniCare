@@ -1,7 +1,9 @@
 import React from 'react';
-import { Printer } from 'lucide-react';
+import { FileCheck2, Printer } from 'lucide-react';
+import { base44 } from '@/api/base44Client';
 import { Painel, Tabela } from '@/components/common/Blocos';
 import { Button } from '@/components/ui/button';
+import { toast } from '@/components/ui/use-toast';
 import { imprimirDocumento } from '@/lib/modulos/imprimir-documento';
 import { useLista } from '@/lib/modulos/use-dados';
 
@@ -16,8 +18,10 @@ export function MeusDocumentos({ paciente }) {
         { titulo: 'Documento', valor: (d) => <span className="font-semibold text-slate-800">{d.titulo}</span> },
         { titulo: 'Data', valor: (d) => new Date(d.created_at).toLocaleDateString('pt-BR') },
         { titulo: 'Profissional', valor: (d) => d.emissor?.profissional || '-' },
-      ]} acoes={(d) => <Button size="sm" variant="outline" onClick={() => imprimirDocumento(d)}><Printer /> Abrir ou salvar em PDF</Button>} />
-      <p className="px-5 py-3 text-xs text-slate-500 border-t border-slate-100">Estes documentos não têm assinatura digital. Se for entregar a alguém, peça a via assinada na clínica.</p>
+      ]} acoes={(d) => (d.assinado_caminho
+        ? <Button size="sm" onClick={() => base44.arquivos.abrir(d.assinado_caminho).catch((e) => toast({ variant: 'destructive', title: 'PDF não aberto', description: e.message }))}><FileCheck2 /> Abrir PDF assinado</Button>
+        : <Button size="sm" variant="outline" onClick={() => imprimirDocumento(d)}><Printer /> Abrir ou salvar em PDF</Button>)} />
+      <p className="px-5 py-3 text-xs text-slate-500 border-t border-slate-100">Só os que mostram "PDF assinado" têm a assinatura do profissional. Dos outros, peça a via assinada na clínica.</p>
     </Painel>
   );
 }

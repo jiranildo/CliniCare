@@ -71,6 +71,7 @@ const entityMap = {
   Integracao: 'integracoes',
   IntegracaoEndpoint: 'integracao_endpoints',
   IntegracaoLog: 'integracao_logs',
+  IntegracaoConfig: 'integracao_configs',
   Chamado: 'chamados',
   ChamadoEvento: 'chamado_eventos',
   CentroCusto: 'centros_custo',
@@ -178,6 +179,16 @@ const soDaClinica = (query, table) => (contexto?.suporte && table === 'users' ? 
 const chamar = async (funcao, dados) => {
   const { data, error } = await supabase.rpc(funcao, dados);
   if (error) throw error;
+  return data;
+};
+/** Edge Function, com a mensagem de erro escrita por ela. */
+const chamarServidor = async (funcao, corpo) => {
+  if (shouldUseLocal()) throw new Error('Isto não funciona no modo de demonstração.');
+  const { data, error } = await supabase.functions.invoke(funcao, { body: corpo });
+  if (error) {
+    const detalhe = await error.context?.json?.().catch(() => null);
+    throw new Error(detalhe?.erro || 'O servidor das integrações não respondeu. Tente novamente.');
+  }
   return data;
 };
 /** Relê a empresa em uso e avisa as outras abas (ver AuthContext). */
@@ -1080,6 +1091,19 @@ export const base44 = {
       if (error) throw error;
       return data || [];
     },
+  },
+
+  /** Central de Integração: a chave do provedor só vai do navegador para o servidor, nunca volta. */
+  integracoes: {
+    /** Serviços ligados na empresa: 'ia', 'whatsapp'. */
+    ativas: async () => (shouldUseLocal() ? [] : chamar('integracoes_ativas')),
+    consumo: async () => (shouldUseLocal() ? {} : chamar('integracoes_consumo')),
+    salvarChave: (servico, { chave, chave2 }) => chamarServidor('integracoes', { acao: 'salvar_chave', servico, chave, chave2 }),
+    removerChave: (servico) => chamarServidor('integracoes', { acao: 'remover_chave', servico }),
+    /** { ok, mensagem } */
+    testar: (servico) => chamarServidor('integracoes', { acao: 'testar', servico }),
+    modelos: () => chamarServidor('integracoes', { acao: 'modelos', servico: 'ia' }),
+    enviarLembrete: (agendamento_id) => chamarServidor('whatsapp', { acao: 'lembrete', agendamento_id }),
   },
 
   /** Clinic Mail: a Edge Function fala com o Gmail; o navegador nunca vê o token do Google. */

@@ -1,17 +1,28 @@
 /** Função de IA (sem rede), mascaramento de dados e regras de arquivos. */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { guardar } from '../../supabase/functions/_shared/cofre.ts';
 import { tratar } from '../../supabase/functions/gerar-relatorio/tratar.ts';
 import { criarMascara, escaparHtml, idadeEmAnos } from '../../src/lib/ia-privacidade.js';
 import { caminhoNoBucket, linkDireto, montarCaminho, validarArquivo } from '../../src/lib/arquivos.js';
 
 const PAC = '00000000-0000-0000-0000-000000000101';
+const CLINICA = '00000000-0000-0000-0000-00000000000a';
+const MESTRA = 'chave-mestra-de-teste';
 const json = (corpo, status = 200) => new Response(JSON.stringify(corpo), { status });
-const resposta = (texto, finishReason = 'STOP') => ({ candidates: [{ finishReason, content: { parts: [{ text: 'pensando', thought: true }, { text: texto }] } }] });
+const respostas = {
+  gemini: (texto, fim = 'STOP') => ({ usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 20, thoughtsTokenCount: 5 }, candidates: [{ finishReason: fim, content: { parts: [{ text: 'pensando', thought: true }, { text: texto }] } }] }),
+  anthropic: (texto, fim = 'end_turn') => ({ usage: { input_tokens: 40, cache_read_input_tokens: 10, output_tokens: 25 }, stop_reason: fim, content: [{ type: 'thinking', thinking: 'x' }, { type: 'text', text: texto }] }),
+  openai: (texto, fim = 'stop') => ({ usage: { prompt_tokens: 50, completion_tokens: 25 }, choices: [{ finish_reason: fim, message: { content: texto } }] }),
+};
+respostas.compativel = respostas.openai;
+const FORA = /anthropic\.com|openai\.com|googleapis|ia\.exemplo\.com/;
 
-async function chamar({ corpo = { prompt: 'texto', paciente_id: PAC }, cabecalhos = { Authorization: 'Bearer t', apikey: 'pub' }, metodo = 'POST', env = {}, permissao = json(true), pacientes = json([{ id: PAC }]), auditoria = json(null, 201), ia = json(resposta('Relatório')) } = {}) {
+async function chamar({ corpo = { prompt: 'texto', paciente_id: PAC }, cabecalhos = { Authorization: 'Bearer t', apikey: 'pub' }, metodo = 'POST', env = {}, permissao = json(true), pacientes = json([{ id: PAC }]), auditoria = json(null, 201),
+  provedor = 'anthropic', opcoes = {}, reserva, dona = CLINICA, ia = () => json(respostas[provedor]('Relatório')) } = {}) {
   const chamadas = [];
-  const variaveis = { SUPABASE_URL: 'https://db', GEMINI_API_KEY: 'segredo', ...env };
+  const variaveis = { SUPABASE_URL: 'https://db', SUPABASE_SERVICE_ROLE_KEY: 'servico', INTEGRACOES_CHAVE: MESTRA, ...env };
+  const cifrado = await guardar(() => MESTRA, dona, 'ia', { chave: 'segredo-da-empresa' });
   const erroOriginal = console.error;
   const logs = [];
   console.error = (...a) => logs.push(a.join(' '));
@@ -21,38 +32,71 @@ async function chamar({ corpo = { prompt: 'texto', paciente_id: PAC }, cabecalho
       {
         env: (n) => variaveis[n],
         buscar: async (url, init = {}) => {
-          chamadas.push({ url, ...init });
-          if (url.includes('/rpc/')) return permissao;
+          chamadas.push({ url, ...init, corpo: init.body && JSON.parse(init.body) });
+          if (url.endsWith('current_user_has_permission')) return permissao;
+          if (url.endsWith('clinica_atual')) return json(CLINICA);
+          if (url.endsWith('/auth/v1/user')) return json({ id: 'u1' });
+          if (url.endsWith('ia_reservar')) return reserva || json({ id: 'uso1', provedor, opcoes: { modelo: 'modelo-x', ...opcoes }, limite_resposta: 9000, cifrado });
+          if (url.endsWith('ia_concluir')) return new Response(null, { status: 204 });
           if (url.includes('/pacientes?')) return pacientes;
           if (url.includes('/audit_logs')) return auditoria;
-          return ia;
+          return ia();
         },
       }
     );
     const texto = await r.text();
-    return { status: r.status, corpo: texto.startsWith('{') ? JSON.parse(texto) : texto, chamadas, logs, ia: chamadas.filter((c) => c.url.includes('googleapis')) };
+    return {
+      status: r.status, corpo: texto.startsWith('{') ? JSON.parse(texto) : texto, chamadas, logs,
+      ia: chamadas.filter((c) => FORA.test(c.url)), concluir: chamadas.filter((c) => c.url.endsWith('ia_concluir')).map((c) => c.corpo),
+    };
   } finally {
     console.error = erroOriginal;
   }
 }
 
 describe('função gerar-relatorio', () => {
-  test('gera, usando o token do usuário no banco e a chave só no provedor', async () => {
-    const r = await chamar();
-    assert.deepEqual([r.status, r.corpo], [200, { texto: 'Relatório' }]);
-    const [perm, pac, aud, ia] = r.chamadas;
-    for (const c of [perm, pac, aud]) assert.equal(c.headers.Authorization, 'Bearer t');
-    assert.match(aud.url, /audit_logs/);
-    assert.equal(ia.headers['x-goog-api-key'], 'segredo');
-    assert.ok(!ia.url.includes('segredo') && !ia.headers.Authorization);
+  const FORMATOS = {
+    anthropic: ['https://api.anthropic.com/v1/messages', 'x-api-key', 'segredo-da-empresa', (c) => [c.model, c.max_tokens, c.messages.length]],
+    openai: ['https://api.openai.com/v1/chat/completions', 'Authorization', 'Bearer segredo-da-empresa', (c) => [c.model, c.max_completion_tokens, 1]],
+    compativel: ['https://ia.exemplo.com/v1/chat/completions', 'Authorization', 'Bearer segredo-da-empresa', (c) => [c.model, c.max_tokens, 1]],
+  };
+  for (const [provedor, [url, cabecalho, valor, resumo]] of Object.entries(FORMATOS)) {
+    test(`${provedor}: gera com a chave da empresa e anota os tokens reais`, async () => {
+      const r = await chamar({ provedor, opcoes: { url_base: 'https://ia.exemplo.com/v1/' } });
+      assert.deepEqual([r.status, r.corpo], [200, { texto: 'Relatório' }]);
+      assert.equal(r.ia[0].url, url);
+      assert.equal(r.ia[0].headers[cabecalho], valor);
+      assert.equal(r.ia[0].redirect, 'manual');
+      assert.deepEqual(resumo(r.ia[0].corpo), ['modelo-x', 9000, 1]);
+      assert.deepEqual(r.concluir, [{ p_uso: 'uso1', p_ok: true, p_entrada: 50, p_saida: 25 }]);
+    });
+  }
+  test('gemini: a chave vai no cabeçalho, e o raciocínio conta como saída', async () => {
+    const r = await chamar({ provedor: 'gemini' });
+    assert.equal(r.corpo.texto, 'Relatório');
+    assert.equal(r.ia[0].headers['x-goog-api-key'], 'segredo-da-empresa');
+    assert.ok(!r.ia[0].url.includes('segredo'));
+    assert.equal(r.concluir[0].p_saida, 25);
   });
+  test('permissão, paciente e auditoria usam o token do usuário; só a reserva usa a service role', async () => {
+    const r = await chamar();
+    for (const c of r.chamadas.filter((x) => /has_permission|pacientes|audit_logs|clinica_atual/.test(x.url))) assert.equal(c.headers.Authorization, 'Bearer t');
+    for (const c of r.chamadas.filter((x) => /ia_reservar|ia_concluir/.test(x.url))) assert.equal(c.headers.Authorization, 'Bearer servico');
+    const ordem = r.chamadas.map((c) => c.url);
+    assert.ok(ordem.findIndex((u) => u.includes('audit_logs')) < ordem.findIndex((u) => FORA.test(u)));
+  });
+  const recusaDoBanco = (hint, message) => json({ code: 'P0001', message, hint }, 400);
   const casos = {
     'sem login': [401, { cabecalhos: {} }],
     'sessão vencida': [401, { permissao: json({}, 401) }],
     'sem permissão de IA': [403, { permissao: json(false) }],
     'paciente sem acesso': [403, { pacientes: json([]) }],
+    'IA desligada': [409, { reserva: recusaDoBanco('desligada', 'A IA não está ativa') }],
+    'limite de tokens atingido': [429, { reserva: recusaDoBanco('limite', 'Passa do limite') }],
     'auditoria indisponível': [500, { auditoria: json({}, 500) }],
-    'chave não configurada': [503, { env: { GEMINI_API_KEY: undefined } }],
+    'cofre não configurado': [503, { env: { INTEGRACOES_CHAVE: undefined } }],
+    'chave de outra empresa': [409, { dona: 'outra' }],
+    'endereço interno': [400, { provedor: 'compativel', opcoes: { url_base: 'https://169.254.169.254/v1' } }],
     'texto vazio': [400, { corpo: { prompt: ' ', paciente_id: PAC } }],
     'paciente inválido': [400, { corpo: { prompt: 'x', paciente_id: 'x&select=*' } }],
     'texto grande demais': [413, { corpo: { prompt: 'x'.repeat(200_001), paciente_id: PAC } }],
@@ -61,16 +105,25 @@ describe('função gerar-relatorio', () => {
   for (const [nome, [status, opcoes]] of Object.entries(casos)) {
     test(`${nome}: recusa sem enviar nada à IA`, async () => {
       const r = await chamar(opcoes);
-      assert.equal(r.status, status);
+      assert.equal(r.status, status, JSON.stringify(r.corpo));
       assert.equal(r.ia.length, 0);
+      // Tokens separados são devolvidos quando nada foi enviado.
+      if (r.chamadas.some((c) => c.url.endsWith('ia_reservar')) && !opcoes.reserva) assert.deepEqual(r.concluir.map((c) => [c.p_ok, c.p_entrada]), [[false, 0]]);
     });
   }
-  for (const [nome, ia] of [['cortada', json(resposta('parcial', 'MAX_TOKENS'))], ['bloqueada', json({ promptFeedback: { blockReason: 'SAFETY' } })], ['com erro', json({ error: { message: 'detalhe interno' } }, 500)]]) {
-    test(`resposta ${nome} vira erro, sem vazar detalhes`, async () => {
+  const falhas = {
+    'cortada cobra o que gastou': [() => json(respostas.anthropic('parcial', 'max_tokens')), [[false, 50, 25]]],
+    'recusada pelo modelo': [() => json(respostas.anthropic('', 'refusal')), [[false, 50, 25]]],
+    'com erro devolve os tokens': [() => json({ error: { message: 'detalhe interno' } }, 500), [[false, 0, 0]]],
+    'sem resposta mantém a reserva': [() => { throw new Error('rede interna'); }, []],
+  };
+  for (const [nome, [ia, gasto]] of Object.entries(falhas)) {
+    test(`resposta ${nome}, sem vazar detalhes`, async () => {
       const r = await chamar({ ia, corpo: { prompt: 'dado sigiloso', paciente_id: PAC } });
       assert.equal(r.status, 502);
+      assert.deepEqual(r.concluir.map((c) => [c.p_ok, c.p_entrada, c.p_saida]), gasto);
       assert.deepEqual(Object.keys(r.corpo), ['erro']);
-      assert.ok(!r.logs.join().includes('sigiloso') && !JSON.stringify(r.corpo).includes('interno'));
+      assert.ok(!/sigiloso|segredo/.test(r.logs.join()) && !JSON.stringify(r.corpo).includes('intern'));
     });
   }
   test('preflight do navegador', async () => assert.equal((await chamar({ metodo: 'OPTIONS' })).status, 200));
