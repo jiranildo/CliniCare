@@ -15,6 +15,7 @@ export function useAccessibleProducts() {
     return filterAccessibleGroups(PRODUCTS_CATALOG, {
       role: user.role,
       permissions: user.permissions,
+      empresa: user.empresa,
     });
   }, [user]);
 }

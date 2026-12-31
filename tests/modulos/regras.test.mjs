@@ -2,7 +2,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { calcularPrioridade, prazoDoChamado } from '../../src/lib/modulos/chamados.js';
-import { documentoValido } from '../../src/lib/modulos/empresas.js';
+import { documentoValido, formatarDocumento, marcoDoAviso } from '../../src/lib/modulos/empresas.js';
 import { gerarParcelas, montarDre, projetarCaixa, realizadoPorConta, recorrentesDoMes, saldosPorConta, situacaoDoTitulo, total } from '../../src/lib/modulos/financas.js';
 import { aoExcluir, aplicarRegras, filtrarModulos, prepararModulos } from '../../src/api/localModulos.js';
 import { hojeISO } from '../../src/lib/datas.js';
@@ -62,6 +62,15 @@ test('documentos', () => {
   assert.ok(documentoValido('11.222.333/0001-81', 'PJ') && documentoValido('529.982.247-25', 'PF'));
   for (const [d, t] of [['11.222.333/0001-82', 'PJ'], ['111.111.111-11', 'PF'], ['529.982.247-25', 'PJ']]) assert.ok(!documentoValido(d, t));
 });
+test('CNPJ alfanumérico', () => {
+  // 12.ABC.345/01DE-35 é o exemplo da Receita Federal.
+  for (const d of ['12.ABC.345/01DE-35', '12abc34501de35', 'W8.XR0.FU1/0001-05']) assert.ok(documentoValido(d, 'PJ'), d);
+  for (const d of ['12.ABC.345/01DE-36', '12.ABD.345/01DE-35', '12.ABC.345/01DE-3A', '12.ÁBC.345/01DE-35', '12ABC34501DE']) assert.ok(!documentoValido(d, 'PJ'), d);
+  assert.ok(!documentoValido('5299822472A', 'PF'));
+  assert.equal(formatarDocumento('12abc34501de35'), '12.ABC.345/01DE-35');
+  assert.equal(formatarDocumento('529.982.247-25'), '529.982.247-25');
+  assert.equal(formatarDocumento('ABCDEFGHIJK'), 'ABCDEFGHIJK');
+});
 test('prazo do chamado desconta a pausa', () => {
   const agora = new Date('2026-01-02T12:00:00Z');
   const c = { tipo: 'incidente', prioridade: 'critica', created_at: '2026-01-02T06:00:00Z' };
@@ -101,4 +110,11 @@ describe('modo local', () => {
     db.titulo_baixas.push({ titulo_id: 't', valor: 100 });
     assert.throws(() => aoExcluir(db, 'titulos', 't'), /em uso/);
   });
+});
+
+test('aviso de vencimento: 90, 60 e 30 dias, depois toda semana até o último dia', () => {
+  const novos = [];
+  for (let d = 100; d >= -1; d -= 1) if (marcoDoAviso(d) !== null && marcoDoAviso(d) !== marcoDoAviso(d + 1)) novos.push(d);
+  assert.deepEqual(novos, [90, 60, 30, 23, 16, 9, 2, 0]);
+  assert.deepEqual([91, -1, NaN].map(marcoDoAviso), [null, null, null]);
 });

@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Users, Plus } from "lucide-react";
+import { toast } from "@/components/ui/use-toast";
 import ViewHeader from "@/components/common/ViewHeader";
 import PacienteModal from "@/components/pacientes/PacienteModal";
 import PacienteCard from "@/components/pacientes/PacienteCard";
@@ -27,6 +28,7 @@ export default function Pacientes() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['pacientes'] });
     },
+    onError: (error) => toast({ variant: 'destructive', title: 'Paciente não excluído', description: error.message }),
   });
 
   const handleEdit = (paciente) => {
@@ -36,7 +38,7 @@ export default function Pacientes() {
 
   const handleDelete = async (id) => {
     if (confirm('Tem certeza que deseja excluir este paciente?')) {
-      await deletePaciente.mutateAsync(id);
+      deletePaciente.mutate(id);
     }
   };
 

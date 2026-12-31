@@ -47,9 +47,14 @@ import {
   DollarSign
 } from "lucide-react";
 import { paraData } from '@/lib/datas';
+import { useAuth } from '@/lib/AuthContext';
+import { podeDefinirEquipe, profissionalInicial } from '@/lib/modulos/equipe-paciente';
+import EquipeDoPaciente from '@/components/pacientes/EquipeDoPaciente';
 
 export default function PacienteModal({ paciente, onClose }) {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const [equipeEditada, setEquipeEditada] = useState(null);
   const [activeTab, setActiveTab] = useState('dados-gerais');
   const [formData, setFormData] = useState(paciente || {
     nome_completo: '',
@@ -62,6 +67,7 @@ export default function PacienteModal({ paciente, onClose }) {
     cidade: '',
     estado: '',
     cep: '',
+    valor_sessao: '',
     convenio: '',
     numero_convenio: '',
     tipo_pagamento: 'particular',
@@ -97,6 +103,21 @@ export default function PacienteModal({ paciente, onClose }) {
   const [fotoPreview, setFotoPreview] = useState(paciente?.foto_url || '');
   const [enviarConviteAcesso, setEnviarConviteAcesso] = useState(false);
   const [enviandoConvite, setEnviandoConvite] = useState(false);
+
+  const { data: profissionais = [] } = useQuery({
+    queryKey: ['profissionais-equipe'],
+    queryFn: () => base44.acessos.listarProfissionais(),
+  });
+  const { data: acessos = [], isSuccess: acessosCarregados } = useQuery({
+    queryKey: ['paciente-acessos', paciente?.id],
+    queryFn: () => base44.entities.PacienteAcesso.filter({ paciente_id: paciente.id }),
+    enabled: !!paciente?.id,
+  });
+  const idsDe = (tipo) => acessos.filter((a) => a.tipo === tipo).map((a) => a.profissional_id);
+  const equipeAtual = paciente
+    ? { atende: idsDe('atendimento'), compartilha: idsDe('compartilhado') }
+    : { atende: [profissionalInicial(user)].filter(Boolean), compartilha: [] };
+  const equipe = equipeEditada || equipeAtual;
 
   const { data: pacotes = [] } = useQuery({
     queryKey: ['pacotes'],
@@ -141,6 +162,11 @@ export default function PacienteModal({ paciente, onClose }) {
       const salvo = paciente
         ? await base44.entities.Paciente.update(paciente.id, data)
         : await base44.entities.Paciente.create(data);
+      try {
+        if (!paciente || equipeEditada) await base44.acessos.definirEquipe(salvo.id, equipe.atende, equipe.compartilha);
+      } catch (error) {
+        toast({ variant: 'destructive', title: 'Paciente salvo, mas quem atende não foi definido', description: `${error.message} Abra o cadastro e tente de novo.` });
+      }
       // A foto vai depois: a pasta dela depende do paciente já existir.
       try {
         if (fotoArquivo) {
@@ -156,8 +182,10 @@ export default function PacienteModal({ paciente, onClose }) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['pacientes'] });
+      queryClient.invalidateQueries({ queryKey: ['paciente-acessos'] });
       onClose();
     },
+    onError: (error) => toast({ variant: 'destructive', title: 'Não foi possível salvar o paciente', description: error.message }),
   });
 
   const handleFotoUpload = (e) => {
@@ -200,7 +228,11 @@ export default function PacienteModal({ paciente, onClose }) {
       dataToSave.data_convite_acesso = new Date().toISOString();
     }
 
-    await saveMutation.mutateAsync(dataToSave);
+    try {
+      await saveMutation.mutateAsync(dataToSave);
+    } catch {
+      return; // o aviso sai em onError
+    }
 
     if (enviarConviteAcesso && formData.email) {
       try {
@@ -226,9 +258,9 @@ export default function PacienteModal({ paciente, onClose }) {
           </div>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form onSubmit={handleSubmit} className="space-y-6 min-w-0">
           <Tabs value={activeTab} onValueChange={setActiveTab}>
-            <TabsList className="grid w-full grid-cols-5">
+            <TabsList className="flex w-full justify-start overflow-x-auto md:grid md:grid-cols-5">
               <TabsTrigger value="dados-gerais" className="gap-2">
                 <User className="w-4 h-4" />
                 Dados Gerais
@@ -300,6 +332,16 @@ export default function PacienteModal({ paciente, onClose }) {
                     required
                   />
                 </div>
+
+                {(!paciente || acessosCarregados) && (
+                  <EquipeDoPaciente
+                    valor={equipe}
+                    livre={!paciente || Boolean(equipeEditada) || paciente.atendimento_livre}
+                    equipe={profissionais}
+                    editavel={podeDefinirEquipe(user, paciente, acessos)}
+                    aoMudar={setEquipeEditada}
+                  />
+                )}
 
                 <div className="space-y-2">
                   <Label>CPF</Label>
@@ -681,6 +723,19 @@ export default function PacienteModal({ paciente, onClose }) {
                       <SelectItem value="pacote">Pacote</SelectItem>
                     </SelectContent>
                   </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="valor_sessao">Valor da consulta (R$)</Label>
+                  <Input
+                    id="valor_sessao"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={formData.valor_sessao ?? ''}
+                    onChange={(e) => setFormData({ ...formData, valor_sessao: e.target.value })}
+                  />
+                  <p className="text-xs text-slate-500">Usado nas consultas que o paciente marcar pelo portal. Vazio = sem cobrança automática.</p>
                 </div>
 
                 {formData.tipo_pagamento === 'convenio' && (

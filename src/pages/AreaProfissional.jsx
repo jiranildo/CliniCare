@@ -8,6 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Link, useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import AgendamentoModal from "@/components/agendamentos/AgendamentoModal";
+import { FilaDoDia } from "@/components/fila/FilaDoDia";
+import { assumirConsulta, QUALQUER_PROFISSIONAL } from "@/lib/modulos/equipe-paciente";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,11 +37,10 @@ import {
 } from "lucide-react";
 import { format, parseISO, isFuture, isToday } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { toast } from "sonner";
+import { toast } from "@/components/ui/use-toast";
 
 export default function AreaProfissional() {
   const [user, setUser] = useState(null);
-  const [profissionalId, setProfissionalId] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [showAgendamentoModal, setShowAgendamentoModal] = useState(false);
   const [agendamentoSelecionado, setAgendamentoSelecionado] = useState(null);
@@ -52,11 +53,6 @@ export default function AreaProfissional() {
       try {
         const userData = await base44.auth.me();
         setUser(userData);
-
-        const profs = await base44.entities.Profissional.filter({ email: userData.email });
-        if (profs && profs.length > 0) {
-          setProfissionalId(profs[0].id);
-        }
       } catch (error) {
         console.error("Error loading user:", error);
       }
@@ -64,14 +60,13 @@ export default function AreaProfissional() {
     loadUser();
   }, []);
 
+  const profissionalId = user?.id;
   const { data: agendamentos = [] } = useQuery({
     queryKey: ['agendamentos-profissional', profissionalId],
     queryFn: async () => {
       const all = await base44.entities.Agendamento.list('-data');
-      if (profissionalId) {
-        return all.filter(a => a.profissional_id === profissionalId);
-      }
-      return all;
+      // As próprias e as sem profissional, que qualquer um com acesso ao paciente pode assumir.
+      return all.filter(a => !a.profissional_id || a.profissional_id === profissionalId);
     },
     enabled: !!user
   });
@@ -80,10 +75,7 @@ export default function AreaProfissional() {
     queryKey: ['evolucoes-profissional', profissionalId],
     queryFn: async () => {
       const all = await base44.entities.Evolucao.list('-data_atendimento');
-      if (profissionalId) {
-        return all.filter(e => e.profissional_id === profissionalId);
-      }
-      return all;
+      return all.filter(e => e.profissional_id === profissionalId);
     },
     enabled: !!user
   });
@@ -94,18 +86,13 @@ export default function AreaProfissional() {
     staleTime: 5 * 60 * 1000 // Cache for 5 mins
   });
 
-  const { data: profissionais = [] } = useQuery({
-    queryKey: ['profissionais-ativos'],
-    queryFn: () => base44.entities.Profissional.list('full_name'),
-  });
-
   const updateStatusMutation = useMutation({
     mutationFn: async ({ id, status }) => {
       return await base44.entities.Agendamento.update(id, { status });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['agendamentos-profissional'] });
-      toast.success("Status atualizado!");
+      toast({ title: "Status atualizado!" });
     }
   });
 
@@ -121,9 +108,24 @@ export default function AreaProfissional() {
     setShowAgendamentoModal(true);
   };
 
-  const handleAtender = (pacienteId) => {
-    // Redirect to Prontuarios with patient selected if possible, or just search
-    navigate(createPageUrl("Prontuarios") + `?patientId=${pacienteId}`);
+  const handleAtender = async (agendamento) => {
+    // Atender também tira o paciente da espera no painel de chamada.
+    const mudar = {
+      ...assumirConsulta(user, agendamento),
+      ...(['agendado', 'confirmado'].includes(agendamento.status) && { status: 'em_atendimento' }),
+    };
+    if (Object.keys(mudar).length) {
+      try {
+        await base44.entities.Agendamento.update(agendamento.id, mudar);
+      } catch {
+        toast({ variant: 'destructive', title: 'Outro profissional pode ter assumido esta consulta. Atualize a agenda.' });
+        return;
+      } finally {
+        queryClient.invalidateQueries({ queryKey: ['agendamentos-profissional'] });
+        queryClient.invalidateQueries({ queryKey: ['fila'] });
+      }
+    }
+    navigate(`/Atendimento?agendamento_id=${agendamento.id}`);
   };
 
   const agendamentosHoje = agendamentos
@@ -259,6 +261,8 @@ export default function AreaProfissional() {
           ))}
         </div>
 
+        <FilaDoDia />
+
         <Card className="border-none shadow-lg">
           <CardHeader className="bg-gradient-to-r from-green-500 to-emerald-500 text-white rounded-t-lg">
             <CardTitle className="flex items-center gap-2">
@@ -298,7 +302,7 @@ export default function AreaProfissional() {
                         </div>
                         <p className="text-sm text-slate-500 flex items-center gap-1">
                           <Clock className="w-3 h-3" />
-                          Chegada: {agendamento.horario}
+                          Horário: {agendamento.horario}
                         </p>
                         <p className="text-sm font-medium text-slate-600 mt-1 inline-flex items-center gap-2">
                           <span className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded border border-blue-100">
@@ -306,13 +310,16 @@ export default function AreaProfissional() {
                               agendamento.tipo_consulta === 'retorno' ? 'Retorno' :
                                 agendamento.tipo_consulta}
                           </span>
+                          {!agendamento.profissional_id && (
+                            <span className="bg-amber-50 text-amber-800 px-2 py-0.5 rounded border border-amber-200">{QUALQUER_PROFISSIONAL}</span>
+                          )}
                         </p>
                       </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
                       <Button
-                        onClick={() => handleAtender(agendamento.paciente_id)}
+                        onClick={() => handleAtender(agendamento)}
                         className="bg-green-600 hover:bg-green-700 text-white shadow-sm flex items-center gap-2"
                       >
                         <Stethoscope className="w-4 h-4" />
@@ -334,7 +341,7 @@ export default function AreaProfissional() {
                             Transferir Profissional
                           </DropdownMenuItem>
 
-                          <DropdownMenuItem onClick={() => navigate(createPageUrl("Prontuarios") + `?patientId=${agendamento.paciente_id}`)}>
+                          <DropdownMenuItem onClick={() => navigate(createPageUrl("Prontuarios") + `?paciente_id=${agendamento.paciente_id}`)}>
                             <FileText className="mr-2 h-4 w-4" />
                             Ver Prontuário
                           </DropdownMenuItem>
@@ -433,7 +440,6 @@ export default function AreaProfissional() {
           <AgendamentoModal
             agendamento={agendamentoSelecionado}
             pacientes={pacientes}
-            profissionais={profissionais}
             onClose={() => setShowAgendamentoModal(false)}
           />
         )}

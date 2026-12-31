@@ -22,6 +22,7 @@ import { isAdminRole, normalizeRoleCode } from "@/lib/rbac/access-control";
 import { ROLE_LABELS } from "@/lib/rbac/default-roles";
 import { AlertCircle, CheckCircle, Shield, Info, UserPlus } from "lucide-react";
 import { paraData } from '@/lib/datas';
+import { EscolhaEspecialidades } from '@/components/especialidades/EscolhaEspecialidades';
 
 export default function ProfissionalModal({ profissional, onClose }) {
   const queryClient = useQueryClient();
@@ -65,6 +66,7 @@ export default function ProfissionalModal({ profissional, onClose }) {
         telefone: data.telefone,
         cpf: data.cpf,
         especialidade: data.especialidade,
+        especialidades: data.especialidades,
         registro_profissional: data.registro_profissional,
         endereco: data.endereco,
         data_nascimento: data.data_nascimento,
@@ -100,6 +102,7 @@ export default function ProfissionalModal({ profissional, onClose }) {
         telefone: data.telefone,
         cpf: data.cpf,
         especialidade: data.especialidade,
+        especialidades: data.especialidades,
         registro_profissional: data.registro_profissional,
         endereco: data.endereco,
         data_nascimento: data.data_nascimento,
@@ -147,8 +150,8 @@ export default function ProfissionalModal({ profissional, onClose }) {
         return;
       }
 
-      if (!formData.especialidade) {
-        setError('Especialidade é obrigatória');
+      if (formData.tipo_profissional === 'profissional_saude' && !formData.especialidades?.length) {
+        setError('Marque ao menos uma especialidade');
         return;
       }
 
@@ -366,15 +369,13 @@ export default function ProfissionalModal({ profissional, onClose }) {
               />
             </div>
 
-            <div className="space-y-2">
-              <Label className={!profissional ? "text-red-600" : ""}>
-                {!profissional && "* "}Especialidade
-              </Label>
-              <Input
-                value={formData.especialidade || ''}
-                onChange={(e) => setFormData({ ...formData, especialidade: e.target.value })}
-                placeholder="Ex: Psicologia, Fisioterapia, Medicina"
-                required={!profissional}
+            <div className="md:col-span-2">
+              <EscolhaEspecialidades
+                valor={formData.especialidades}
+                mudar={(especialidades, especialidade) => setFormData({ ...formData, especialidades, especialidade })}
+                dica={!formData.especialidades?.length && formData.especialidade
+                  ? `Hoje: ${formData.especialidade}. Marque para usar as fichas e os modelos da especialidade.`
+                  : 'Define as fichas e os modelos de documento que aparecem no prontuário.'}
               />
             </div>
 

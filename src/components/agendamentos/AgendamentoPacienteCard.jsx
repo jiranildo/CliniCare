@@ -3,6 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Calendar, Clock, Edit, Trash2, DollarSign, Repeat, ChevronDown, ChevronUp, User } from "lucide-react";
 import { format, parseISO } from "date-fns";
+import { OrigemAgendamento } from "@/components/agendamentos/OrigemAgendamento";
 import { ptBR } from "date-fns/locale";
 import { diasAte } from '@/lib/datas';
 
@@ -115,7 +116,7 @@ export default function AgendamentoPacienteCard({ paciente, agendamentos, onEdit
               </div>
               <div className="flex items-center gap-2 text-slate-600">
                 <User className="w-4 h-4 text-blue-600" />
-                <span className="text-sm">{proximoAgendamento.profissional_nome}</span>
+                <span className="text-sm">{proximoAgendamento.profissional_nome || 'Qualquer profissional'}</span>
               </div>
               {proximoAgendamento.valor > 0 && (
                 <div className="flex items-center gap-2 text-slate-600">
@@ -133,6 +134,7 @@ export default function AgendamentoPacienteCard({ paciente, agendamentos, onEdit
                 </div>
               )}
             </div>
+            <OrigemAgendamento agendamento={proximoAgendamento} />
             <div className="flex gap-2 mt-3">
               <Button
                 onClick={() => onEdit(proximoAgendamento)}
@@ -217,7 +219,7 @@ export default function AgendamentoPacienteCard({ paciente, agendamentos, onEdit
                         </div>
                         <div className="flex items-center gap-2 text-xs text-slate-500">
                           <User className="w-3 h-3" />
-                          <span>{agendamento.profissional_nome}</span>
+                          <span>{agendamento.profissional_nome || 'Qualquer profissional'}</span>
                         </div>
                       </div>
                       <div className="flex flex-col items-end gap-2">

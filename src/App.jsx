@@ -9,6 +9,9 @@ import { BrowserRouter as Router, Route, Routes } from 'react-router-dom';
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import Login from '@/pages/Login';
+import PainelChamada from '@/pages/PainelChamada';
+import AcessoBloqueado from '@/components/AcessoBloqueado';
+import { soPainel } from '@/lib/modulos/fila';
 import { RouteAccessGuard } from '@/components/layout/RouteAccessGuard';
 
 const UserNotRegisteredError = () => (
@@ -32,7 +35,7 @@ const UserNotRegisteredError = () => (
 );
 
 const AuthenticatedApp = () => {
-  const { isLoadingAuth, isLoadingPublicSettings, authError, isAuthenticated } = useAuth();
+  const { isLoadingAuth, isLoadingPublicSettings, authError, isAuthenticated, user } = useAuth();
   const { Layout: LayoutWrapper, Pages, mainPage: mainPageKey } = pagesConfig;
   const MainPage = Pages[mainPageKey];
 
@@ -51,6 +54,11 @@ const AuthenticatedApp = () => {
     }
     return <Login />;
   }
+
+  if (user?.empresa?.bloqueio) return <AcessoBloqueado />;
+
+  // A TV da recepção: esse usuário só tem o painel, sem menu em volta.
+  if (soPainel(user)) return <PainelChamada />;
 
   return (
     <LayoutWrapper currentPageName={mainPageKey}>

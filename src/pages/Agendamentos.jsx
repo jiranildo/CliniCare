@@ -48,7 +48,7 @@ export default function Agendamentos() {
 
   const { data: profissionais = [] } = useQuery({
     queryKey: ['profissionais-agenda'],
-    queryFn: () => base44.acessos.profissionaisDaAgenda(),
+    queryFn: () => base44.acessos.listarProfissionais(),
   });
 
   const deleteAgendamento = useMutation({
@@ -464,7 +464,6 @@ export default function Agendamentos() {
         <AgendamentoModal
           agendamento={editingAgendamento}
           pacientes={pacientes}
-          profissionais={profissionais}
           onClose={handleClose}
         />
       )}

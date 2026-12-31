@@ -15,13 +15,16 @@ import {
 import { base44 } from '@/api/base44Client';
 import { Modal } from '@/components/common/Modal';
 import { ROLE_LABELS } from '@/lib/rbac/default-roles';
+import { useAuth } from '@/lib/AuthContext';
 import { useToast } from '@/components/ui/use-toast';
 import { PageContainer } from '@/components/common/PageContainer';
 import { PageHeader } from '@/components/common/PageHeader';
+import { EscolhaEspecialidades } from '@/components/especialidades/EscolhaEspecialidades';
 
 export default function Usuarios() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { user: eu } = useAuth();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('todos');
   const [modalOpen, setModalOpen] = useState(false);
@@ -35,6 +38,7 @@ export default function Usuarios() {
     password: '',
     role_id: '',
     especialidade: '',
+    especialidades: undefined,
     status: 'ativo',
     must_change_password: true,
   });
@@ -70,6 +74,7 @@ export default function Usuarios() {
       password: '',
       role_id: roles[0]?.id || '',
       especialidade: '',
+      especialidades: undefined,
       status: 'ativo',
       must_change_password: true,
     });
@@ -87,6 +92,7 @@ export default function Usuarios() {
       password: '',
       role_id: matched?.id || '',
       especialidade: user.especialidade || '',
+      especialidades: user.especialidades,
       status: user.status || 'ativo',
       must_change_password: Boolean(user.must_change_password),
     });
@@ -102,6 +108,7 @@ export default function Usuarios() {
           role_id: selectedRole?.id || editing.role_id,
           role: selectedRole?.code || editing.role,
           especialidade: form.especialidade,
+          especialidades: form.especialidades,
           status: form.status,
           must_change_password: form.must_change_password,
         });
@@ -114,6 +121,7 @@ export default function Usuarios() {
         role_id: selectedRole?.id || null,
         role: selectedRole?.code || 'PROFISSIONAL',
         especialidade: form.especialidade,
+        especialidades: form.especialidades,
         status: form.status,
         must_change_password: form.must_change_password,
       });
@@ -142,18 +150,16 @@ export default function Usuarios() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users-admin'] });
-      toast({ title: 'Status atualizado' });
+      toast({ title: 'Situação atualizada', description: 'O bloqueio vale na hora. Nada do que a pessoa registrou é apagado.' });
     },
+    onError: (err) => toast({ title: 'Não foi possível alterar', description: err?.message, variant: 'destructive' }),
   });
 
   const resetPasswordMutation = useMutation({
     mutationFn: async () => {
-      if (!newPassword || newPassword.length < 6) {
-        throw new Error('A nova senha deve ter pelo menos 6 caracteres.');
-      }
-      return base44.auth.adminUpdateUser(resetModal.id, newPassword, {
-        must_change_password: true,
-      });
+      if (newPassword.length < 8) throw new Error('A nova senha deve ter pelo menos 8 caracteres.');
+      // O banco marca a troca obrigatória no próximo acesso.
+      return base44.auth.adminUpdateUser(resetModal.id, newPassword, base44.system.isLocalMode() ? { must_change_password: true } : null);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users-admin'] });
@@ -282,7 +288,7 @@ export default function Usuarios() {
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
                             <UserX className="w-3 h-3" />
-                            Inativo
+                            Bloqueado
                           </span>
                         )}
                       </td>
@@ -311,16 +317,21 @@ export default function Usuarios() {
                               setResetModal(user);
                               setNewPassword('');
                             }}
+                            disabled={user.id === eu?.id}
                             title="Redefinir senha"
-                            className="p-2 rounded-lg text-slate-500 hover:text-[#C5A059] hover:bg-secondary-50 transition-colors"
+                            className="p-2 disabled:opacity-30 rounded-lg text-slate-500 hover:text-[#C5A059] hover:bg-secondary-50 transition-colors"
                           >
                             <KeyRound className="w-4 h-4" />
                           </button>
                           <button
                             type="button"
-                            onClick={() => toggleStatusMutation.mutate(user)}
-                            title={isActive ? 'Inativar usuário' : 'Reativar usuário'}
-                            className={`p-2 rounded-lg transition-colors ${
+                            onClick={() => {
+                              if (isActive && !window.confirm(`Bloquear ${user.full_name}? A pessoa perde o acesso na hora. Nada é apagado.`)) return;
+                              toggleStatusMutation.mutate(user);
+                            }}
+                            disabled={user.id === eu?.id}
+                            title={isActive ? 'Bloquear usuário' : 'Desbloquear usuário'}
+                            className={`p-2 disabled:opacity-30 rounded-lg transition-colors ${
                               isActive
                                 ? 'text-slate-500 hover:text-rose-600 hover:bg-rose-50'
                                 : 'text-emerald-600 hover:bg-emerald-50'
@@ -425,21 +436,25 @@ export default function Usuarios() {
                     className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1B365D]/15 focus:border-[#1B365D]"
                   >
                     <option value="ativo">Ativo</option>
-                    <option value="inativo">Inativo</option>
+                    <option value="inativo">Bloqueado</option>
                   </select>
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-600">Especialidade / Área</label>
-                <input
-                  type="text"
-                  value={form.especialidade}
-                  onChange={(e) => setForm({ ...form, especialidade: e.target.value })}
-                  placeholder="Ex: Fonoaudiologia, Recepção, Financeiro..."
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1B365D]/15 focus:border-[#1B365D]"
-                />
-              </div>
+              <EscolhaEspecialidades valor={form.especialidades} mudar={(especialidades, especialidade) => setForm({ ...form, especialidades, especialidade })} />
+              {!form.especialidades?.length && (
+                <div className="space-y-1.5">
+                  <label htmlFor="usuario-area" className="text-xs font-bold text-slate-600">Área (para quem não atende pacientes)</label>
+                  <input
+                    id="usuario-area"
+                    type="text"
+                    value={form.especialidade}
+                    onChange={(e) => setForm({ ...form, especialidade: e.target.value })}
+                    placeholder="Ex: Recepção, Financeiro..."
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1B365D]/15 focus:border-[#1B365D]"
+                  />
+                </div>
+              )}
 
               <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer pt-1">
                 <input
@@ -490,17 +505,18 @@ export default function Usuarios() {
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-600">Nova senha temporária *</label>
                 <input
-                  type="password"
+                  type="text"
+                  autoComplete="off"
                   required
-                  minLength={6}
+                  minLength={8}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Mínimo de 6 caracteres"
+                  placeholder="Mínimo de 8 caracteres"
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1B365D]/15 focus:border-[#1B365D]"
                 />
               </div>
               <p className="text-xs text-slate-500">
-                Ao salvar, o usuário será obrigado a definir uma nova senha pessoal no próximo acesso.
+                Passe esta senha à pessoa por um canal seguro. Ela será obrigada a criar outra no próximo acesso.
               </p>
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
                 <button

@@ -22,6 +22,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, X } from "lucide-react";
 import { addMonths } from 'date-fns';
 import { hojeISO, paraData, paraISO } from '@/lib/datas';
+import { useAuth } from '@/lib/AuthContext';
+import { modelosPara } from '@/lib/modulos/especialidades';
+import { useLista } from '@/lib/modulos/use-dados';
 
 export default function ContratoModal({ contrato, onClose }) {
   const queryClient = useQueryClient();
@@ -68,6 +71,8 @@ export default function ContratoModal({ contrato, onClose }) {
     queryFn: () => base44.entities.Paciente.list(),
   });
 
+  const { user } = useAuth();
+  const { linhas: especialidades } = useLista('Especialidade', 'nome');
   const { data: modelos = [] } = useQuery({
     queryKey: ['contrato-modelos'],
     queryFn: () => base44.entities.ContratoModelo.list(),
@@ -191,7 +196,8 @@ export default function ContratoModal({ contrato, onClose }) {
     });
   };
 
-  const modelosAtivos = modelos.filter(m => m.ativo);
+  const modelosAtivos = modelosPara(modelos, user?.especialidades);
+  const nomesDasEspecialidades = (m) => especialidades.filter((e) => m.especialidades?.includes(e.id)).map((e) => e.nome).join(', ');
 
   return (
     <Dialog open={true} onOpenChange={onClose}>
@@ -216,7 +222,7 @@ export default function ContratoModal({ contrato, onClose }) {
                   <SelectItem value="none">Nenhum modelo (criar do zero)</SelectItem>
                   {modelosAtivos.map(m => (
                     <SelectItem key={m.id} value={m.id}>
-                      {m.nome_modelo} - {m.titulo}
+                      {m.nome_modelo} - {m.titulo}{m.especialidades?.length > 0 && ` (${nomesDasEspecialidades(m)})`}
                     </SelectItem>
                   ))}
                 </SelectContent>

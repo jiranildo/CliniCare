@@ -109,7 +109,7 @@ after(() => db?.close());
 // "restrito" = PROFISSIONAL vê só os pacientes liberados para ele.
 // Matriz esperada. "le" = vê registros de qualquer paciente; "portal" = PACIENTE vê só os próprios.
 const T = {
-  pacientes: { le: 'DIRETORIA PROFISSIONAL SECRETARIA FINANCEIRO', grava: 'SECRETARIA', portal: true, restrito: true, novo: "(nome_completo) values ('N')", muda: 'nome_completo = nome_completo', apaga: `id = '${PAC_SEM_HISTORICO}'` },
+  pacientes: { le: 'DIRETORIA PROFISSIONAL SECRETARIA FINANCEIRO', grava: 'PROFISSIONAL SECRETARIA', naoApaga: 'PROFISSIONAL', portal: true, restrito: true, novo: "(nome_completo) values ('N')", muda: 'nome_completo = nome_completo', apaga: `id = '${PAC_SEM_HISTORICO}'` },
   agendamentos: { le: 'DIRETORIA PROFISSIONAL SECRETARIA', grava: 'PROFISSIONAL SECRETARIA', portal: true, restrito: true, novo: `(data, horario, paciente_id, profissional_id) values ('2026-01-01', '08:00', '${PAC_PROPRIO}', auth.uid())`, muda: 'status = status' },
   anamneses: { le: 'DIRETORIA PROFISSIONAL', grava: 'PROFISSIONAL', portal: true, restrito: true, novo: `(historico, paciente_id) values ('x', '${PAC_PROPRIO}')`, muda: 'historico = historico' },
   evolucoes: { le: 'DIRETORIA PROFISSIONAL', grava: 'PROFISSIONAL', portal: true, restrito: true, novo: `(descricao, paciente_id) values ('x', '${PAC_PROPRIO}')`, muda: 'descricao = descricao' },
@@ -143,7 +143,7 @@ for (const perfil of PERFIS) {
         const confere = inclui(r.grava, perfil) ? permitido : negado;
         confere(await como(ID[perfil], `insert into public.${tabela} ${r.novo}`), 'insert');
         confere(await como(ID[perfil], `update public.${tabela} set ${r.muda}`), 'update');
-        confere(await como(ID[perfil], `delete from public.${tabela} where ${r.apaga || 'true'}`), 'delete');
+        (perfil === r.naoApaga ? negado : confere)(await como(ID[perfil], `delete from public.${tabela} where ${r.apaga || 'true'}`), 'delete');
       });
     }
   });
@@ -268,9 +268,10 @@ describe('acesso por paciente', () => {
   test('editar consulta antiga não devolve acesso retirado', async () => {
     negado(await passos([[ADMIN, retirar(PAC_PROPRIO, PROF)], [SECRETARIA, "update public.agendamentos set status = 'confirmado', profissional_id = profissional_id"], [PROF, verEvolucao(PAC_PROPRIO)]]), 'após edição');
   });
-  test('recepção não gerencia acessos nem lê prontuário', async () => {
-    negado(await como(SECRETARIA, liberar(PAC_PROPRIO, COLEGA)), 'liberar');
-    negado(await como(SECRETARIA, 'select * from public.paciente_acessos'), 'listar');
+  test('recepção vê quem atende, só muda pelo cadastro e não lê prontuário', async () => {
+    permitido(await como(SECRETARIA, 'select * from public.paciente_acessos'), 'listar');
+    negado(await como(SECRETARIA, liberar(PAC_PROPRIO, COLEGA)), 'liberar direto');
+    negado(await como(SECRETARIA, verEvolucao(PAC_PROPRIO)), 'prontuário');
   });
   test('profissional autorizado a cadastrar passa a atender o paciente criado', async () => {
     const lista = [
@@ -286,6 +287,80 @@ describe('acesso por paciente', () => {
     assert.deepEqual(r.linhas.map((l) => l.full_name), ['COLEGA', 'COLEGA2', 'PROFISSIONAL', 'SUPER_ADMIN']);
     assert.deepEqual(Object.keys(r.linhas[0]), ['id', 'full_name', 'especialidade']);
     negado(await como(ID.PACIENTE, 'select * from public.listar_profissionais()'), 'paciente');
+  });
+});
+
+describe('paciente com ou sem profissional', () => {
+  const { PROFISSIONAL: PROF, COLEGA, COLEGA2, SUPER_ADMIN: ADMIN, SECRETARIA, DIRETORIA, FINANCEIRO, PACIENTE, OUTRO } = ID;
+  const NOVO = uuid(190);
+  const lista = (ids) => `array[${ids.map((i) => `'${i}'`)}]::uuid[]`;
+  const equipe = (pac, atende, compartilha = []) => `select public.definir_equipe_do_paciente('${pac}', ${lista(atende)}, ${lista(compartilha)})`;
+  const cadastrar = `insert into public.pacientes (id, nome_completo) values ('${NOVO}', 'Novo') returning id`;
+  const ver = `select * from public.pacientes where id = '${NOVO}'`;
+  const registrar = (pac) => `insert into public.evolucoes (paciente_id) values ('${pac}') returning id`;
+  const agendar = (pac, prof) => `insert into public.agendamentos (paciente_id, profissional_id, data, horario) values ('${pac}', ${prof ? `'${prof}'` : 'null'}, '2026-02-01', '09:00') returning id`;
+  const acessos = (pac) => [ADMIN, `select profissional_id p, tipo from public.paciente_acessos where paciente_id = '${pac}' order by 1`];
+  const livre = [[SECRETARIA, cadastrar], [SECRETARIA, equipe(NOVO, [])]];
+
+  test('sem profissional: todos os profissionais atendem, e só eles', async () => {
+    for (const p of [PROF, COLEGA]) {
+      permitido(await passos([...livre, [p, ver]]), 'cadastro');
+      permitido(await passos([...livre, [p, registrar(NOVO)]]), 'atender');
+      permitido(await passos([...livre, [p, agendar(NOVO, p)]]), 'agendar');
+    }
+    for (const p of [PACIENTE, OUTRO, ID.INATIVO]) negado(await passos([...livre, [p, ver]]), 'sem perfil clínico');
+    negado(await passos([...livre, [PROF, `delete from public.pacientes where id = '${NOVO}'`]]), 'excluir');
+  });
+  test('cadastro que não passou pela escolha fica fechado', async () => {
+    negado(await passos([[SECRETARIA, cadastrar], [PROF, ver]]), 'sem escolha');
+  });
+  test('a marca de livre não é gravada direto, nem ao tirar o último profissional', async () => {
+    negado(await passos([[SECRETARIA, `insert into public.pacientes (id, nome_completo, atendimento_livre) values ('${NOVO}', 'Novo', true)`], [PROF, ver]]), 'insert');
+    negado(await passos([[SECRETARIA, `update public.pacientes set atendimento_livre = true`], [COLEGA, `select * from public.evolucoes where paciente_id = '${PAC_PROPRIO}'`]]), 'update');
+    negado(await passos([[ADMIN, `delete from public.paciente_acessos where paciente_id = '${PAC_PROPRIO}'`], [COLEGA, `select * from public.pacientes where id = '${PAC_PROPRIO}'`]]), 'sem ninguém');
+  });
+  test('consulta marcada não muda o paciente livre; a escolha no cadastro muda', async () => {
+    permitido(await passos([...livre, [SECRETARIA, agendar(NOVO, PROF)], [COLEGA, registrar(NOVO)]]), 'continua livre');
+    assert.deepEqual((await passos([...livre, [SECRETARIA, agendar(NOVO, PROF)], acessos(NOVO)])).linhas, []);
+    const fechado = [...livre, [SECRETARIA, equipe(NOVO, [PROF], [COLEGA2])]];
+    permitido(await passos([...fechado, [PROF, ver]]), 'quem atende');
+    permitido(await passos([...fechado, [COLEGA2, ver]]), 'compartilhado');
+    negado(await passos([...fechado, [COLEGA, ver]]), 'colega');
+  });
+  test('profissional cadastra para si, compartilha, passa a outro ou deixa livre', async () => {
+    const meu = [PROF, cadastrar];
+    assert.deepEqual((await passos([meu, acessos(NOVO)])).linhas, [{ p: PROF, tipo: 'atendimento' }]);
+    assert.deepEqual((await passos([meu, [PROF, equipe(NOVO, [PROF], [COLEGA])], acessos(NOVO)])).linhas,
+      [{ p: PROF, tipo: 'atendimento' }, { p: COLEGA, tipo: 'compartilhado' }]);
+    negado(await passos([meu, [PROF, equipe(NOVO, [COLEGA])], [PROF, registrar(NOVO)]]), 'passou a outro');
+    permitido(await passos([meu, [PROF, equipe(NOVO, [COLEGA])], [COLEGA, registrar(NOVO)]]), 'outro atende');
+    permitido(await passos([meu, [PROF, equipe(NOVO, [])], [COLEGA2, registrar(NOVO)]]), 'livre');
+  });
+  test('profissional não redefine paciente alheio, livre, nem o que a recepção atribuiu', async () => {
+    negado(await como(PROF, equipe(PAC_ALHEIO, [PROF])), 'alheio');
+    negado(await como(PROF, equipe(PAC_PROPRIO, [])), 'não cadastrou');
+    negado(await passos([...livre, [PROF, equipe(NOVO, [PROF])]]), 'livre');
+    negado(await passos([[PROF, cadastrar], [SECRETARIA, equipe(NOVO, [PROF, COLEGA])], [PROF, equipe(NOVO, [PROF])]]), 'atribuído pela recepção');
+    for (const p of [DIRETORIA, FINANCEIRO, PACIENTE]) negado(await como(p, equipe(PAC_PROPRIO, [])), 'sem permissão');
+    assert.equal((await como(SECRETARIA, equipe(PAC_PROPRIO, [FINANCEIRO]))).codigo, '23514');
+  });
+  test('consulta sem profissional: só quem tem acesso vê e assume', async () => {
+    const marcada = [SECRETARIA, agendar(PAC_PROPRIO, null)];
+    const consulta = 'from public.agendamentos where profissional_id is null';
+    permitido(await passos([marcada, [PROF, `select * ${consulta}`]]), 'quem atende');
+    negado(await passos([marcada, [COLEGA, `select * ${consulta}`]]), 'colega vê');
+    const assumir = (p) => [p, 'update public.agendamentos set profissional_id = auth.uid() where profissional_id is null returning id'];
+    permitido(await passos([marcada, assumir(PROF)]), 'assumir');
+    negado(await passos([marcada, assumir(COLEGA)]), 'colega assume');
+    permitido(await passos([...livre, [SECRETARIA, agendar(NOVO, null)], assumir(COLEGA2)]), 'livre');
+    negado(await passos([...livre, [SECRETARIA, agendar(NOVO, null)], assumir(COLEGA2), [PROF, `update public.agendamentos set status = 'cancelado' where paciente_id = '${NOVO}'`]]), 'já assumida');
+  });
+  test('profissional agenda com colega: compartilha se atende; quem só recebeu não repassa', async () => {
+    permitido(await passos([[PROF, agendar(PAC_PROPRIO, COLEGA)], [COLEGA, registrar(PAC_PROPRIO)]]), 'compartilha');
+    const recebido = [PROF, `insert into public.paciente_acessos (paciente_id, profissional_id) values ('${PAC_PROPRIO}', '${COLEGA}')`];
+    negado(await passos([recebido, [COLEGA, agendar(PAC_PROPRIO, COLEGA2)]]), 'repassar');
+    permitido(await passos([recebido, [COLEGA, agendar(PAC_PROPRIO, PROF)]]), 'com quem já atende');
+    permitido(await como(PROF, agendar(PAC_PROPRIO, null)), 'sem profissional');
   });
 });
 
@@ -319,7 +394,7 @@ describe('arquivos', () => {
   for (const [perfil, ...esperado] of [
     ['SUPER_ADMIN', 1, 1, 1, 1, 1],
     ['DIRETORIA', 1, 1, 1, 0, 0],
-    ['PROFISSIONAL', 1, 0, 0, 1, 0],
+    ['PROFISSIONAL', 1, 0, 0, 1, 1],
     ['SECRETARIA', 0, 0, 1, 0, 1],
     ['FINANCEIRO', 0, 0, 1, 0, 0],
     ['PACIENTE', 0, 0, 0, 0, 0],

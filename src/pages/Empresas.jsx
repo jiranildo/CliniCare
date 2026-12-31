@@ -91,8 +91,8 @@ export default function Empresas() {
         <Detalhe empresa={aberta} voltar={() => setAbertaId(null)} editar={() => setEditando(aberta)} pode={pode} />
       ) : (
         <>
-          <PageHeader icon={Building2} iconClassName="from-sky-700 to-[#1B365D]" title="Empresas" description="Fornecedores, convênios, parceiros e seus contatos."
-            actions={gerencia && <Button onClick={() => setEditando({})}><Plus /> Nova empresa</Button>} />
+          <PageHeader icon={Building2} iconClassName="from-sky-700 to-[#1B365D]" title="Fornecedores e Convênios" description="Empresas com que a clínica trabalha. Os dados da sua empresa ficam em Minha Empresa."
+            actions={gerencia && <Button onClick={() => setEditando({})}><Plus /> Novo cadastro</Button>} />
           <Painel>
             <div className="p-4 flex flex-wrap gap-3 border-b border-slate-100">
               <Busca valor={busca} mudar={setBusca} rotulo="Buscar por nome, documento, e-mail ou cidade" />
@@ -113,7 +113,7 @@ export default function Empresas() {
         </>
       )}
       {editando && (
-        <FormularioModal titulo={editando.id ? 'Editar empresa' : 'Nova empresa'} campos={CAMPOS.empresas} registro={editando}
+        <FormularioModal titulo={editando.id ? 'Editar cadastro' : 'Novo fornecedor ou convênio'} campos={CAMPOS.empresas} registro={editando}
           aoSalvar={async (d) => gravar(d)} aoFechar={() => setEditando(null)} />
       )}
     </PageContainer>

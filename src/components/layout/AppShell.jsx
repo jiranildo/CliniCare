@@ -3,6 +3,8 @@ import { Header } from './Header';
 import { BreadcrumbBar } from './BreadcrumbBar';
 import { CommandPalette } from './CommandPalette';
 import { BarraDoCelular } from './BarraDoCelular';
+import { AvisoAssinatura } from './AvisoAssinatura';
+import { FaixaSuporte } from './FaixaSuporte';
 
 /**
  * Shell principal no padrão RARUS OS (sem sidebar):
@@ -24,6 +26,8 @@ export function AppShell({ children }) {
 
   return (
     <div className="flex flex-col h-dvh md:h-screen bg-background overflow-hidden w-full">
+      <FaixaSuporte />
+      <AvisoAssinatura />
       <div className="shrink-0">
         <Header onOpenSearch={() => setPaletteOpen(true)} />
       </div>

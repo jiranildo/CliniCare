@@ -4,9 +4,12 @@
  */
 import { calcularPrioridade, STATUS } from '../lib/modulos/chamados.js';
 import { centavos } from '../lib/modulos/financas.js';
+import { ESPECIALIDADES_INICIAIS, MODELOS_INICIAIS, TIPOS_INICIAIS } from '../lib/modulos/modelos-iniciais.js';
+import { prepararFila } from './localFila.js';
+import { aoExcluirDaJornada, prepararJornada, regrasDaJornada } from './localJornada.js';
 import { PERFIS_PADRAO } from '../lib/rbac/default-roles.js';
 
-const NOVAS = /^(empresas|integracoes|chamados|controladoria|mail|social)\.|^financeiro\.aprovar$/;
+const NOVAS = /^(empresas|integracoes|chamados|controladoria|mail|social|clinica)\.|^financeiro\.aprovar$/;
 const TABELAS = [
   'empresas', 'empresa_contatos', 'empresa_contas', 'empresa_interacoes', 'integracoes', 'integracao_endpoints', 'integracao_logs',
   'chamados', 'chamado_eventos', 'centros_custo', 'plano_contas', 'contas_bancarias', 'despesas_recorrentes', 'titulos',
@@ -22,8 +25,51 @@ const PLANO = [
   ['9.01', 'Investimentos e empréstimos', 'FORA'],
 ];
 
+const idDaEspecialidade = (nome) => `esp-${ESPECIALIDADES_INICIAIS.findIndex((e) => e.nome === nome)}`;
+const idDoTipo = (codigo) => `tipo-${codigo}`;
+function prepararEspecialidades(db) {
+  db.odontograma_registros ||= [];
+  if (!db.tipos_modelo) {
+    db.tipos_modelo = TIPOS_INICIAIS.map(({ codigo, ...t }) => ({ aviso: null, ...t, id: idDoTipo(codigo), ativo: true }));
+    (db.modelos_clinicos || []).forEach((m) => { m.tipo_id ||= idDoTipo(m.tipo); });
+    (db.documentos_clinicos || []).forEach((d) => { d.tipo = TIPOS_INICIAIS.find((t) => t.codigo === d.tipo)?.nome || d.tipo; });
+  }
+  if (Array.isArray(db.especialidades)) return;
+  db.especialidades = ESPECIALIDADES_INICIAIS.map((e) => ({ ...e, id: idDaEspecialidade(e.nome), ativo: true }));
+  db.modelos_clinicos = MODELOS_INICIAIS.map(({ tipo, ...m }, n) => ({ campos: [], conteudo: null, ...m, tipo_id: idDoTipo(tipo), id: `mod-${n}`, especialidades: m.especialidades.map(idDaEspecialidade), ativo: true }));
+  db.documentos_clinicos = [];
+  (db.users || []).filter((u) => u.especialidade === 'Fonoaudiologia').forEach((u) => { u.especialidades = [idDaEspecialidade(u.especialidade)]; });
+  (db.roles || []).filter((r) => r.code === 'SUPER_ADMIN').forEach((r) => { r.permissions = [...new Set([...(r.permissions || []), 'especialidades.manage'])]; });
+}
+
+/** Mesma regra de incluir_modelos em schema.sql. Devolve quantos modelos entraram. */
+export function incluirModelosPadrao(db) {
+  const igual = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  TIPOS_INICIAIS.forEach(({ codigo, ...t }) => {
+    if (!db.tipos_modelo.some((x) => igual(x.nome, t.nome))) db.tipos_modelo.push({ aviso: null, ...t, id: `${idDoTipo(codigo)}-${Date.now()}`, ativo: true });
+  });
+  let incluidos = 0;
+  MODELOS_INICIAIS.forEach(({ tipo, ...m }, n) => {
+    const padrao = TIPOS_INICIAIS.find((t) => t.codigo === tipo);
+    const doTipo = db.tipos_modelo.find((x) => x.uso === padrao.uso && igual(x.nome, padrao.nome));
+    const especialidades = db.especialidades.filter((e) => e.ativo && m.especialidades.includes(e.nome)).map((e) => e.id);
+    if (!doTipo || (m.especialidades.length && !especialidades.length) || db.modelos_clinicos.some((x) => x.tipo_id === doTipo.id && igual(x.nome, m.nome))) return;
+    db.modelos_clinicos.push({ campos: [], conteudo: null, ...m, id: `mod-${n}-${Date.now()}`, tipo_id: doTipo.id, especialidades, ativo: true });
+    incluidos += 1;
+  });
+  return incluidos;
+}
+
 /** Carga única: tabelas, cadastros iniciais e permissões novas nos perfis padrão. */
 export function prepararModulos(db) {
+  if (!Array.isArray(db.clinicas)) {
+    db.clinicas = [{ id: 'clinica-demo', nome: 'Clínica de demonstração', status: 'ativa' }];
+    (db.roles || []).filter((r) => r.code === 'SUPER_ADMIN').forEach((r) => { r.permissions = [...new Set([...(r.permissions || []), 'clinica.manage'])]; });
+  }
+  db.assinaturas ??= [];
+  prepararFila(db);
+  prepararJornada(db);
+  prepararEspecialidades(db);
   if (Array.isArray(db.empresas)) return db;
   TABELAS.forEach((t) => { db[t] ??= []; });
   db.centros_custo = CENTROS.map(([codigo, nome]) => ({ id: `cc-${codigo}`, codigo, nome, ativo: true }));
@@ -71,6 +117,38 @@ function mudarStatus(c, antes, agora) {
 
 /** Completa e valida o registro antes de gravar. `antes` é nulo em registro novo. */
 export function aplicarRegras(db, tabela, r, antes, ator, agora = new Date().toISOString()) {
+  if (tabela === 'assinaturas' || (tabela === 'clinicas' && ['razao_social', 'documento'].some((c) => (r[c] || null) !== (antes?.[c] || null)))) {
+    throw new Error('Razão social, CNPJ e assinatura: só o CliniCare altera.');
+  }
+  regrasDaJornada(db, tabela, r, antes, ator);
+  if (tabela === 'documentos_clinicos') {
+    const iguais = (a, b) => ['tipo', 'titulo', 'conteudo', 'cancelado_motivo'].every((c) => (a[c] || null) === (b[c] || null));
+    if (antes && !antes.cancelado_em && iguais(r, antes)) {
+      Object.assign(r, antes, { liberado_em: r.liberado_em ? agora : null });
+    } else if (antes) {
+      if (antes.cancelado_em || !r.cancelado_motivo?.trim()) throw new Error('Documento emitido não pode ser alterado. Cancele, com motivo, e emita outro.');
+      Object.assign(r, antes, { cancelado_em: agora, cancelado_por: ator?.full_name, cancelado_motivo: r.cancelado_motivo });
+    } else {
+      const c = db.clinicas[0] || {};
+      r.profissional_id = ator?.id;
+      const paciente = (db.pacientes || []).find((p) => p.id === r.paciente_id);
+      r.paciente_nome = paciente?.nome_completo;
+      r.paciente_cpf = paciente?.cpf;
+      r.emissor = {
+        profissional: ator?.full_name, especialidade: ator?.especialidade, registro: ator?.registro_profissional || ator?.registro_conselho,
+        empresa: c.nome, documento: c.documento, endereco: c.endereco, cidade: c.cidade, estado: c.estado, telefone: c.telefone,
+      };
+    }
+  }
+  if (tabela === 'tipos_modelo' && antes && r.uso !== antes.uso && db.modelos_clinicos.some((m) => m.tipo_id === r.id)) {
+    throw new Error('Este tipo já tem modelos: não é possível mudar onde ele é usado. Crie outro tipo.');
+  }
+  if (tabela === 'odontograma_registros') {
+    if (antes) {
+      if (antes.anulado_em || !r.anulado_motivo?.trim()) throw new Error('Registro do mapa dos dentes não pode ser alterado. Anule, com motivo, e registre de novo.');
+      Object.assign(r, antes, { anulado_em: agora, anulado_por: ator?.full_name, anulado_motivo: r.anulado_motivo });
+    } else Object.assign(r, { profissional_id: ator?.id, profissional_nome: ator?.full_name });
+  }
   if (COM_AUTOR.includes(tabela)) {
     r.autor_id = antes ? antes.autor_id : ator?.id;
     r.autor_nome = antes ? antes.autor_nome : ator?.full_name;
@@ -141,6 +219,13 @@ const EM_USO = {
 
 /** Bloqueia a exclusão de registro em uso e apaga os dependentes. */
 export function aoExcluir(db, tabela, id) {
+  aoExcluirDaJornada(db, tabela, id);
+  if (tabela === 'documentos_clinicos') throw new Error('Documento emitido não é excluído: cancele-o.');
+  if (tabela === 'tipos_modelo' && db.modelos_clinicos.some((m) => m.tipo_id === id)) throw new Error('Este tipo tem modelos. Desative-o em vez de excluir.');
+  if (tabela === 'odontograma_registros') throw new Error('Registro do mapa dos dentes não é excluído: anule-o.');
+  if (tabela === 'especialidades' && ['users', 'modelos_clinicos', 'contratos_modelo'].some((t) => (db[t] || []).some((r) => r.especialidades?.includes(id)))) {
+    throw new Error('Esta especialidade está em uso por profissionais ou modelos. Desative-a em vez de excluir.');
+  }
   if ((EM_USO[tabela] || []).some(([t, c]) => db[t].some((r) => r[c] === id))) {
     throw new Error('Este registro está em uso e não pode ser excluído. Inative-o.');
   }

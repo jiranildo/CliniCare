@@ -4,14 +4,48 @@
  */
 import { CATEGORIAS, TIPOS } from './chamados.js';
 import { CLASSES } from './financas.js';
-import { CANAIS, TIPOS_EMPRESA } from './empresas.js';
+import { CANAIS, CICLOS, TIPOS_EMPRESA } from './empresas.js';
 
 const opcoes = (mapa) => Object.entries(mapa).map(([valor, rotulo]) => ({ valor, rotulo }));
 const lista = (...itens) => itens.map((i) => ({ valor: i, rotulo: i }));
 const obs = (nome = 'observacoes', rotulo = 'Observações') => ({ nome, rotulo, tipo: 'texto-longo' });
+const REGIMES = lista('Simples Nacional', 'Lucro presumido', 'Lucro real', 'MEI', 'Isento');
+const contatoEEndereco = [
+  { nome: 'email', rotulo: 'E-mail', tipo: 'email' }, { nome: 'telefone', rotulo: 'Telefone' }, { nome: 'site', rotulo: 'Site' },
+  { nome: 'cep', rotulo: 'CEP' }, { nome: 'endereco', rotulo: 'Endereço' }, { nome: 'cidade', rotulo: 'Cidade' }, { nome: 'estado', rotulo: 'UF' },
+];
 const banco = [{ nome: 'banco', rotulo: 'Banco' }, { nome: 'agencia', rotulo: 'Agência' }, { nome: 'conta', rotulo: 'Conta' }];
 
 export const CAMPOS = {
+  horarios_atendimento: [
+    { nome: 'inicio', rotulo: 'Das', tipo: 'hora', obrigatorio: true }, { nome: 'fim', rotulo: 'Até', tipo: 'hora', obrigatorio: true },
+    { nome: 'duracao', rotulo: 'Duração de cada consulta (minutos)', tipo: 'numero', minimo: 5, maximo: 480, passo: 5, padrao: 50, obrigatorio: true },
+    { nome: 'online', rotulo: 'Abrir no portal do paciente', tipo: 'sim-nao', padrao: false, dica: 'O paciente marca sozinho nestes horários e a consulta já vale.' },
+  ],
+  agenda_bloqueios: [
+    { nome: 'inicio', rotulo: 'De', tipo: 'data', padrao: 'hoje', obrigatorio: true }, { nome: 'fim', rotulo: 'Até', tipo: 'data', padrao: 'hoje', obrigatorio: true },
+    { nome: 'hora_inicio', rotulo: 'Das', tipo: 'hora', dica: 'Vazio = o dia inteiro.' }, { nome: 'hora_fim', rotulo: 'Até as', tipo: 'hora' },
+    { nome: 'motivo', rotulo: 'Motivo', obrigatorio: true, largo: true, dica: 'Ex.: Férias, Feriado, Congresso' },
+  ],
+  salas: [
+    { nome: 'nome', rotulo: 'Nome da sala', obrigatorio: true, dica: 'Como aparece no painel. Ex.: Sala 2, Consultório 1' },
+    { nome: 'ativo', rotulo: 'Em uso', tipo: 'sim-nao', padrao: true },
+  ],
+  clinicas: [
+    { nome: 'nome', rotulo: 'Nome da clínica', obrigatorio: true }, { nome: 'razao_social', rotulo: 'Razão social', soPlataforma: true },
+    { nome: 'documento', rotulo: 'CNPJ ou CPF', soPlataforma: true }, { nome: 'regime_tributario', rotulo: 'Regime tributário', opcoes: REGIMES },
+    { nome: 'inscricao_estadual', rotulo: 'Inscrição estadual' }, { nome: 'inscricao_municipal', rotulo: 'Inscrição municipal' },
+    { nome: 'responsavel_tecnico', rotulo: 'Responsável técnico' }, { nome: 'registro_responsavel', rotulo: 'Registro no conselho', dica: 'Ex.: CRFa 2-12345' },
+    ...contatoEEndereco,
+  ],
+  assinaturas: [
+    { nome: 'plano', rotulo: 'Plano', obrigatorio: true },
+    { nome: 'ciclo', rotulo: 'Cobrança', opcoes: opcoes(CICLOS), padrao: 'mensal', obrigatorio: true },
+    { nome: 'valor', rotulo: 'Valor por cobrança (R$)', tipo: 'numero', minimo: 0 },
+    { nome: 'inicio', rotulo: 'Início da validade', tipo: 'data', padrao: 'hoje', obrigatorio: true },
+    { nome: 'fim', rotulo: 'Fim da validade', tipo: 'data', obrigatorio: true },
+    { nome: 'limite_usuarios', rotulo: 'Limite de usuários', tipo: 'numero', minimo: 1, passo: 1, dica: 'Equipe ativa, sem contar pacientes. Vazio = sem limite.' },
+  ],
   empresas: [
     { nome: 'classificacao', rotulo: 'Tipo de cadastro', opcoes: opcoes({ PJ: 'Pessoa jurídica', PF: 'Pessoa física' }), padrao: 'PJ', obrigatorio: true },
     { nome: 'nome', rotulo: 'Nome', obrigatorio: true },
@@ -19,16 +53,10 @@ export const CAMPOS = {
     { nome: 'documento', rotulo: 'CNPJ ou CPF' },
     { nome: 'tipos', rotulo: 'Relação com a clínica', tipo: 'marcacoes', opcoes: lista(...TIPOS_EMPRESA), padrao: [] },
     { nome: 'segmento', rotulo: 'Segmento' },
-    { nome: 'regime_tributario', rotulo: 'Regime tributário', opcoes: lista('Simples Nacional', 'Lucro presumido', 'Lucro real', 'MEI', 'Isento') },
+    { nome: 'regime_tributario', rotulo: 'Regime tributário', opcoes: REGIMES },
     { nome: 'inscricao_estadual', rotulo: 'Inscrição estadual' },
     { nome: 'inscricao_municipal', rotulo: 'Inscrição municipal' },
-    { nome: 'email', rotulo: 'E-mail', tipo: 'email' },
-    { nome: 'telefone', rotulo: 'Telefone' },
-    { nome: 'site', rotulo: 'Site' },
-    { nome: 'cep', rotulo: 'CEP' },
-    { nome: 'endereco', rotulo: 'Endereço' },
-    { nome: 'cidade', rotulo: 'Cidade' },
-    { nome: 'estado', rotulo: 'UF' },
+    ...contatoEEndereco,
     { nome: 'condicao_pagamento', rotulo: 'Condição de pagamento', dica: 'Ex.: 30 dias' },
     { nome: 'email_cobranca', rotulo: 'E-mail de cobrança', tipo: 'email' },
     { nome: 'status', rotulo: 'Situação', opcoes: opcoes({ ativa: 'Ativa', inativa: 'Inativa', bloqueada: 'Bloqueada' }), padrao: 'ativa', obrigatorio: true },

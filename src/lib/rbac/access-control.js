@@ -45,11 +45,16 @@ export const ROUTE_PERMISSIONS = {
   // Agenda & Atividades
   '/Agenda': ['agenda.view', 'agenda.manage'],
   '/Agendamentos': ['agendamentos.view', 'agendamentos.manage'],
+  '/FilaAtendimento': ['agenda.view', 'agenda.manage', 'agendamentos.view', 'agendamentos.manage'],
+  '/PainelChamada': ['painel.view'],
+  '/HorariosAtendimento': ['agenda.manage'],
   '/Atividades': ['atividades.view', 'atividades.manage'],
 
   // Pacientes & Prontuários
   '/Pacientes': ['pacientes.view', 'pacientes.manage'],
   '/Prontuarios': ['prontuarios.view', 'prontuarios.manage'],
+  '/Atendimento': ['prontuarios.view', 'prontuarios.manage'],
+  '/RelatoriosAtendimento': ['prontuarios.view', 'prontuarios.manage'],
 
   // Contratos & Pacotes
   '/Contratos': ['contratos.view', 'contratos.manage'],
@@ -61,6 +66,7 @@ export const ROUTE_PERMISSIONS = {
 
   // Equipe & Estrutura
   '/Profissionais': ['profissionais.view', 'profissionais.manage'],
+  '/Especialidades': ['especialidades.manage'],
   '/Estoque': ['estoque.view', 'estoque.manage'],
 
   // Módulos corporativos
@@ -71,7 +77,12 @@ export const ROUTE_PERMISSIONS = {
   '/Tesouraria': ['financeiro.view', 'financeiro.manage'],
   '/Controladoria': ['controladoria.view', 'controladoria.manage'],
   '/Empresas': ['empresas.view', 'empresas.manage'],
+  '/MinhaEmpresa': ['clinica.manage'],
   '/CentralIntegracao': ['integracoes.manage'],
+
+  // Plataforma: só o Super Admin da empresa Administradora (ver hasAnyPermission)
+  '/EmpresasClientes': ['plataforma'],
+  '/PainelAssinaturas': ['plataforma'],
 
   // Portal do Paciente
   '/MeusAgendamentos': ['portal.agendamentos.view', 'area.paciente.view'],
@@ -117,6 +128,8 @@ export function resolveRoutePermissions(pathname) {
  */
 export function hasAnyPermission(required, ctx = {}) {
   if (!required || required.length === 0) return true;
+  // Não é permissão de perfil: nem o administrador de uma empresa cliente tem.
+  if (required.includes('plataforma')) return Boolean(ctx.empresa?.plataforma);
   if (isAdminRole(ctx.role)) return true;
 
   const owned = Array.isArray(ctx.permissions) ? ctx.permissions : [];

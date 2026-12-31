@@ -40,6 +40,7 @@ import { toast } from "@/components/ui/use-toast";
 import { REGRAS } from "@/lib/arquivos";
 import { escaparHtml, idadeEmAnos } from "@/lib/ia-privacidade";
 import { paraData } from '@/lib/datas';
+import { fichaEmTexto } from '@/lib/modulos/especialidades';
 
 export default function ProntuarioRelatoriosTab({ paciente, anamneses, evolucoes }) {
   const [tipoRelatorio, setTipoRelatorio] = useState('resumo');
@@ -198,6 +199,7 @@ ${anamneses.map((a, idx) => `
 **Hipótese Diagnóstica:** ${a.hipotese_diagnostica || 'Não informado'}
 **Conduta:** ${a.conduta || 'Não informado'}
 **Prescrição:** ${a.prescricao || 'Nenhuma'}
+${fichaEmTexto(a.ficha)}
 `).join('\n---\n')}
 ` : '';
 
@@ -221,6 +223,7 @@ ${evolucoes.map((e, idx) => `
 **Conduta:** ${e.conduta || 'Não informado'}
 **Prescrição:** ${e.prescricao || 'Nenhuma'}
 **Retorno:** ${e.retorno_em || 'Não agendado'}
+${fichaEmTexto(e.ficha)}
 `).join('\n---\n')}
 ` : '';
 
@@ -311,7 +314,7 @@ Use linguagem formal e objetiva, adequada para fins legais.`,
         ? `\n\n## ARQUIVOS SELECIONADOS PARA ANÁLISE\n\n${arquivosSelecionados.map(a => `- ${a.nome}`).join('\n')}\n`
         : '';
 
-      const promptCompleto = `Você é um assistente médico especializado em elaboração de relatórios clínicos.
+      const promptCompleto = `Você apoia um profissional da área de ${currentUser?.especialidade || 'saúde'} na elaboração de relatórios clínicos.
 
 ${contextoFichaPaciente}
 
@@ -334,7 +337,7 @@ ${instrucoesPorTipo[tipoRelatorio]}
 - Seja profissional e técnico
 - Baseie-se APENAS nas informações fornecidas
 - Se alguma informação importante estiver faltando, mencione isso
-- Use terminologia médica apropriada
+- Use a terminologia da área do profissional
 - Organize o relatório de forma clara e lógica
 - Inclua data e hora da geração no final
 

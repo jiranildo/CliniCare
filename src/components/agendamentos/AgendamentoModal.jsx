@@ -27,9 +27,18 @@ import {
 } from "@/components/ui/radio-group";
 import { parseISO } from "date-fns";
 import { datasRecorrentes } from '@/lib/datas';
+import { useAuth } from '@/lib/AuthContext';
+import { toast } from '@/components/ui/use-toast';
+import { EscolhaHorario } from '@/components/agenda/EscolhaHorario';
+import { profissionalInicial, QUALQUER_PROFISSIONAL } from '@/lib/modulos/equipe-paciente';
 
-export default function AgendamentoModal({ agendamento, pacientes, profissionais, onClose }) {
+export default function AgendamentoModal({ agendamento, pacientes, onClose }) {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const { data: profissionais = [] } = useQuery({
+    queryKey: ['profissionais-equipe'],
+    queryFn: () => base44.acessos.listarProfissionais(),
+  });
 
   // Initialize state with default values merged with passed agendamento data
   const [formData, setFormData] = useState({
@@ -44,10 +53,12 @@ export default function AgendamentoModal({ agendamento, pacientes, profissionais
     status: 'agendado',
     observacoes: '',
     valor: 0,
+    encaixe: false,
     recorrencia_tipo: 'nenhuma',
     recorrencia_quantidade: 1,
     recorrencia_ate: '',
-    ...agendamento // Spread agendamento last to override defaults if provided
+    ...agendamento, // Spread agendamento last to override defaults if provided
+    ...(!agendamento?.id && { profissional_id: agendamento?.profissional_id || profissionalInicial(user) }),
   });
 
   const [usarRecorrencia, setUsarRecorrencia] = useState(
@@ -119,14 +130,8 @@ export default function AgendamentoModal({ agendamento, pacientes, profissionais
           const agendamentos = gerarAgendamentosRecorrentes(data);
           const serieId = `serie_${Date.now()}`;
 
-          const promises = agendamentos.map(ag =>
-            base44.entities.Agendamento.create({
-              ...ag,
-              agendamento_serie_id: serieId
-            })
-          );
-
-          return await Promise.all(promises);
+          // Se um dos dias estiver ocupado, nenhum é marcado.
+          return await base44.agenda.criarSerie(agendamentos.map(ag => ({ ...ag, agendamento_serie_id: serieId })));
         } else {
           return await base44.entities.Agendamento.create(data);
         }
@@ -134,8 +139,14 @@ export default function AgendamentoModal({ agendamento, pacientes, profissionais
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['agendamentos'] });
+      queryClient.invalidateQueries({ queryKey: ['agendamentos-profissional'] });
+      queryClient.invalidateQueries({ queryKey: ['agendamentos-secretaria'] });
+      queryClient.invalidateQueries({ queryKey: ['fila'] });
+      queryClient.invalidateQueries({ queryKey: ['horarios-livres'] });
+      queryClient.invalidateQueries({ queryKey: ['paciente-acessos'] });
       onClose();
     },
+    onError: (error) => toast({ variant: 'destructive', title: 'Agendamento não salvo', description: error.message }),
   });
 
   const gerarAgendamentosRecorrentes = (baseData) => {
@@ -151,7 +162,7 @@ export default function AgendamentoModal({ agendamento, pacientes, profissionais
     const dataToSave = {
       paciente_id: formData.paciente_id,
       paciente_nome: pacientes.find(p => p.id === formData.paciente_id)?.nome_completo || formData.paciente_nome || '',
-      profissional_id: formData.profissional_id,
+      profissional_id: formData.profissional_id || null,
       profissional_nome: profissionais.find(p => p.id === formData.profissional_id)?.full_name || formData.profissional_nome || '',
       data: formData.data,
       horario: formData.horario,
@@ -159,13 +170,14 @@ export default function AgendamentoModal({ agendamento, pacientes, profissionais
       tipo_consulta: formData.tipo_consulta,
       status: formData.status,
       valor: formData.valor,
+      encaixe: Boolean(formData.encaixe),
       observacoes: formData.observacoes,
       recorrencia_tipo: usarRecorrencia ? formData.recorrencia_tipo : 'nenhuma',
       recorrencia_quantidade: usarRecorrencia ? formData.recorrencia_quantidade : 1,
       recorrencia_ate: usarRecorrencia && formData.recorrencia_ate ? formData.recorrencia_ate : null
     };
 
-    await saveMutation.mutateAsync(dataToSave);
+    saveMutation.mutate(dataToSave);
   };
 
   const handlePacienteChange = (pacienteId) => {
@@ -174,11 +186,12 @@ export default function AgendamentoModal({ agendamento, pacientes, profissionais
       ...formData,
       paciente_id: pacienteId,
       paciente_nome: paciente?.nome_completo || '',
-      valor: paciente?.valor_consulta || 0
+      valor: paciente?.valor_sessao || 0
     });
   };
 
-  const handleProfissionalChange = (profId) => {
+  const handleProfissionalChange = (valor) => {
+    const profId = valor === 'qualquer' ? '' : valor;
     const prof = profissionais.find(p => p.id === profId);
     setFormData({
       ...formData,
@@ -261,16 +274,16 @@ export default function AgendamentoModal({ agendamento, pacientes, profissionais
             </div>
 
             <div className="space-y-2">
-              <Label>Profissional *</Label>
+              <Label>Profissional</Label>
               <Select
-                value={formData.profissional_id}
+                value={formData.profissional_id || 'qualquer'}
                 onValueChange={handleProfissionalChange}
-                required
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Selecione o profissional" />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="qualquer">{QUALQUER_PROFISSIONAL}</SelectItem>
                   {profissionais.map(p => (
                     <SelectItem key={p.id} value={p.id}>
                       {p.full_name} {p.especialidade && `- ${p.especialidade}`}
@@ -278,6 +291,9 @@ export default function AgendamentoModal({ agendamento, pacientes, profissionais
                   ))}
                 </SelectContent>
               </Select>
+              {!formData.profissional_id && (
+                <p className="text-xs text-slate-500">Aparece para todos que têm acesso ao paciente. Quem iniciar o atendimento assume a consulta.</p>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -308,6 +324,19 @@ export default function AgendamentoModal({ agendamento, pacientes, profissionais
                 onChange={(e) => setFormData({ ...formData, duracao: Number(e.target.value) })}
               />
             </div>
+
+            {['agendado', 'confirmado'].includes(formData.status) && (
+              <div className="md:col-span-2">
+                <EscolhaHorario
+                  profissional={formData.profissional_id}
+                  data={formData.data}
+                  horario={formData.horario}
+                  encaixe={formData.encaixe}
+                  ignorar={agendamento?.id}
+                  mudar={(campos) => setFormData((atual) => ({ ...atual, ...campos }))}
+                />
+              </div>
+            )}
 
             <div className="space-y-2">
               <Label>Tipo de Consulta</Label>

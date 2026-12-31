@@ -40,6 +40,7 @@ export const PERFIS_PADRAO = [
       'mail.use',
       'social.view',
       'social.post',
+      'painel.view',
     ],
   },
   {
@@ -57,6 +58,7 @@ export const PERFIS_PADRAO = [
       'atividades.view',
       'atividades.manage',
       'pacientes.view',
+      'pacientes.manage',
       'prontuarios.view',
       'prontuarios.manage',
       'prontuarios.compartilhar',
@@ -93,6 +95,8 @@ export const PERFIS_PADRAO = [
       'mail.use',
       'social.view',
       'social.post',
+      'painel.view',
+      'salas.manage',
     ],
   },
   {
@@ -136,15 +140,23 @@ export const PERFIS_PADRAO = [
       'portal.pagamentos.view',
     ],
   },
+  {
+    id: 'role-painel',
+    code: 'PAINEL',
+    name: 'Painel de Chamada',
+    description: 'Para a TV da recepção: só abre o painel de chamada.',
+    is_system: true,
+    permissions: ['painel.view'],
+  },
 ];
 
 /**
  * Mapeamento de rótulos amigáveis para códigos de papel legados e novos.
  */
 export const ROLE_LABELS = {
-  SUPER_ADMIN: 'Super Admin',
+  SUPER_ADMIN: 'Administrador',
   TENANT_ADMIN: 'Admin',
-  admin: 'Super Admin',
+  admin: 'Administrador',
   DIRETORIA: 'Diretoria Clínica',
   PROFISSIONAL: 'Profissional',
   profissional: 'Profissional',
@@ -152,6 +164,7 @@ export const ROLE_LABELS = {
   secretaria: 'Secretária',
   FINANCEIRO: 'Financeiro',
   PACIENTE: 'Paciente',
+  PAINEL: 'Painel de Chamada',
   paciente: 'Paciente',
   user: 'Colaborador',
 };

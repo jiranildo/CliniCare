@@ -19,6 +19,7 @@ Todas as rotas internas são renderizadas dentro do `AppShell`:
 - **Container:** sempre usar `<PageContainer>` (`w-full space-y-6 pb-12`).
   - **PROIBIDO** usar `max-w-3xl/4xl/5xl/6xl/7xl mx-auto` em containers raiz de páginas.
   - **PROIBIDO** duplicar `p-6 md:p-8` ou `min-h-screen bg-gradient-to-br` dentro do `<main>`.
+- **Exceção:** `PainelChamada` (TV da recepção) ocupa a janela inteira, com fundo escuro e letras grandes, sem `PageContainer` nem `PageHeader`.
 - **Cabeçalho:** usar `<PageHeader icon={...} title="..." description="..." actions={...} />`:
   - Card branco `rounded-2xl border border-slate-200/80 p-5`
   - Ícone `w-12 h-12 rounded-xl bg-gradient-to-br` à esquerda

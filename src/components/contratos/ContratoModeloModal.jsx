@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, X } from "lucide-react";
+import { EscolhaEspecialidades } from '@/components/especialidades/EscolhaEspecialidades';
 
 export default function ContratoModeloModal({ modelo, onClose }) {
   const queryClient = useQueryClient();
@@ -140,6 +141,10 @@ export default function ContratoModeloModal({ modelo, onClose }) {
                     rows={2}
                     placeholder="Breve descrição sobre este modelo..."
                   />
+                </div>
+
+                <div className="md:col-span-2">
+                  <EscolhaEspecialidades valor={formData.especialidades} mudar={(especialidades) => setFormData({ ...formData, especialidades })} dica="Nenhuma marcada = vale para todas." />
                 </div>
 
                 <div className="space-y-2 md:col-span-2">

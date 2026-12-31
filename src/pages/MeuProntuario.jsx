@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { Complementos } from "@/components/atendimento/Complementos";
+import { MeusDocumentos } from "@/components/portal/MeusDocumentos";
 
 export default function MeuProntuario() {
   const [paciente, setPaciente] = useState(null);
@@ -69,11 +71,14 @@ export default function MeuProntuario() {
     enabled: !!paciente,
   });
 
-  const { data: evolucoes = [], isLoading } = useQuery({
+  const { data: registros = [], isLoading } = useQuery({
     queryKey: ['minhas-evolucoes', paciente?.id],
     queryFn: () => paciente ? base44.entities.Evolucao.filter({ paciente_id: paciente.id }, '-data_atendimento') : [],
     enabled: !!paciente,
   });
+
+  // Rascunho é anotação em andamento: não aparece nem para quem visualiza como paciente.
+  const evolucoes = registros.filter((e) => e.status !== 'rascunho');
 
   if (isLoading || !paciente) {
     return (
@@ -270,6 +275,8 @@ export default function MeuProntuario() {
             </p>
           </div>
         )}
+
+        <Complementos evolucao={evolucao} />
       </CardContent>
     </Card>
   );
@@ -318,6 +325,8 @@ export default function MeuProntuario() {
             </CardContent>
           </Card>
         </div>
+
+        <MeusDocumentos paciente={paciente} />
 
         {anamneses.length > 0 && (
           <Card className="border-none shadow-lg">

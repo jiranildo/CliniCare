@@ -1,5 +1,6 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { base44 } from '@/api/base44Client';
+import { CHAVE_EMPRESA } from '@/api/shim_base44';
 import ChangePasswordModal from '@/components/ChangePasswordModal';
 
 const AuthContext = createContext();
@@ -16,6 +17,28 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     checkAppState();
   }, []);
+
+  // Outra aba trocou de empresa no suporte: esta mostraria dados da anterior.
+  useEffect(() => {
+    const aoTrocar = (e) => e.key === CHAVE_EMPRESA && window.location.assign('/');
+    window.addEventListener('storage', aoTrocar);
+    return () => window.removeEventListener('storage', aoTrocar);
+  }, []);
+
+  // Perdeu o acesso com o app aberto: recarrega para mostrar o motivo, e não telas vazias.
+  const conferir = isAuthenticated && !user?.empresa?.bloqueio;
+  useEffect(() => {
+    if (!conferir) return undefined;
+    const verificar = async () => {
+      if (document.visibilityState === 'visible' && await base44.plataforma.bloqueada()) window.location.assign('/');
+    };
+    const intervalo = setInterval(verificar, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', verificar);
+    return () => {
+      clearInterval(intervalo);
+      document.removeEventListener('visibilitychange', verificar);
+    };
+  }, [conferir]);
 
   const checkAppState = async () => {
     // Skip public settings check from legacy backend
@@ -80,7 +103,7 @@ export const AuthProvider = ({ children }) => {
       resolvePasswordChange
     }}>
       {children}
-      {mustChangePassword && (
+      {mustChangePassword && !user?.empresa?.bloqueio && (
         <ChangePasswordModal
           isOpen={true}
           onClose={() => {

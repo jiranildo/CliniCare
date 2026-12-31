@@ -18,6 +18,7 @@ export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
+  const [verSenha, setVerSenha] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -57,7 +58,11 @@ export default function Login() {
       console.error('Auth failed:', err);
       let msg = err?.message || '';
       const msgLower = msg.toLowerCase();
-      if (msgLower.includes('invalid login credentials')) msg = 'E-mail ou senha incorretos.';
+      if (msgLower.includes('invalid login credentials')) {
+        msg = base44.system.isLocalMode()
+          ? 'O CliniCare está no modo de demonstração, que não conhece as contas reais. Clique em "Conectar ao sistema real" e tente de novo.'
+          : 'E-mail ou senha incorretos.';
+      }
       if (msgLower.includes('user already registered')) msg = 'Este e-mail já está cadastrado.';
       if (msgLower.includes('password should be at least')) msg = 'A senha deve ter pelo menos 6 caracteres.';
       if (msgLower.includes('email not confirmed')) msg = 'Confirme seu e-mail antes de fazer login.';
@@ -179,13 +184,21 @@ export default function Login() {
             <div className="relative">
               <Lock className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
               <input
-                type="password"
+                type={verSenha ? 'text' : 'password'}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#1B365D]/10 focus:border-[#1B365D] transition-all placeholder-slate-400 font-medium"
+                className="w-full pl-10 pr-20 py-2.5 bg-white border border-slate-200 rounded-xl text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#1B365D]/10 focus:border-[#1B365D] transition-all placeholder-slate-400 font-medium"
               />
+              <button
+                type="button"
+                aria-pressed={verSenha}
+                onClick={() => setVerSenha((v) => !v)}
+                className="absolute right-3 top-2.5 text-xs font-bold text-[#1B365D] hover:underline"
+              >
+                {verSenha ? 'Ocultar' : 'Mostrar'}
+              </button>
             </div>
           </div>
 
@@ -215,8 +228,15 @@ export default function Login() {
           <div className="pt-4 border-t border-slate-100 space-y-2.5">
             <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
               <Database className="w-3.5 h-3.5 flex-shrink-0" />
-              Modo local ativo (Supabase offline) — teste os perfis:
+              Modo de demonstração — só aceita os perfis de teste:
             </div>
+            <button
+              type="button"
+              onClick={() => base44.system.tryReconnectSupabase()}
+              className="w-full py-2 rounded-lg border border-[#1B365D] text-xs font-bold text-[#1B365D] hover:bg-slate-50"
+            >
+              Conectar ao sistema real
+            </button>
             <div className="grid grid-cols-1 gap-1.5">
               {DEMO_ACCOUNTS.map((acc) => (
                 <button

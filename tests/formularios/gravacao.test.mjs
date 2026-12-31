@@ -6,6 +6,7 @@
  */
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { profissionalInicial } from '../../src/lib/modulos/equipe-paciente.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { criarBanco } from '../apoio/banco.mjs';
 import { hojeISO } from '../../src/lib/datas.js';
@@ -42,8 +43,8 @@ function chaves(texto) {
   return nomes;
 }
 const avaliar = (texto) =>
-  new Function('paciente', 'user', 'pacienteId', 'nota', 'agendamento', 'contrato', 'modelo', 'hojeISO', `return (${texto});`)(
-    paciente, user, undefined, undefined, undefined, undefined, undefined, hojeISO,
+  new Function('paciente', 'user', 'pacienteId', 'nota', 'agendamento', 'contrato', 'modelo', 'evolucao', 'hojeISO', 'profissionalInicial', `return (${texto});`)(
+    paciente, user, undefined, undefined, undefined, undefined, undefined, undefined, hojeISO, profissionalInicial,
   );
 /** Mesma conversão feita por sanitizePayload no shim. */
 const sanear = (dados) => Object.fromEntries(Object.entries(dados).map(([k, v]) => [k, v === '' ? null : v]));
@@ -60,15 +61,13 @@ const FORMULARIOS = [
   { nome: 'Pagamento', arquivo: 'components/financeiro/PagamentoModal.jsx', tabela: 'pagamentos', perfil: 'FINANCEIRO', minimo: { paciente_id: REF.paciente, valor: 100 } },
   { nome: 'Nota fiscal', arquivo: 'components/financeiro/NotaFiscalModal.jsx', tabela: 'notas_fiscais', perfil: 'FINANCEIRO', minimo: { paciente_id: REF.paciente } },
   { nome: 'Anamnese', arquivo: 'components/prontuarios/ProntuarioModal.jsx', tabela: 'anamneses', perfil: 'PROFISSIONAL', minimo: { paciente_id: REF.paciente } },
-  { nome: 'Atendimento', arquivo: 'components/prontuarios/ProntuarioEvolucoesTab.jsx', tabela: 'evolucoes', perfil: 'PROFISSIONAL', minimo: {} },
+  { nome: 'Atendimento', arquivo: 'components/atendimento/RegistroAtendimento.jsx', tabela: 'evolucoes', perfil: 'PROFISSIONAL', minimo: {} },
 ];
 // Gravações montadas direto nas telas: aqui só os nomes dos campos são conferidos.
 const OUTRAS = [
   ['components/agendamentos/AgendamentoModal.jsx', 'const dataToSave = {', 'agendamentos'],
-  ['components/agendamentos/AgendamentoModal.jsx', 'Agendamento.create({', 'agendamentos'],
   ['components/financeiro/NotaFiscalModal.jsx', 'const payload = {', 'notas_fiscais'],
   ['components/financeiro/GestaoFinanceiraPacientes.jsx', 'Pagamento.create({', 'pagamentos'],
-  ['components/prontuarios/ProntuarioEvolucoesTab.jsx', 'const evolucaoInicial = {', 'evolucoes'],
   ['components/prontuarios/ProntuarioRelatoriosTab.jsx', 'const novoRelatorio = {', 'relatorios_gerados'],
   ['components/prontuarios/ProntuarioRelatoriosTab.jsx', 'PacienteArquivo.create({', 'paciente_arquivos'],
   ['components/prontuarios/PacienteAcessosButton.jsx', 'PacienteAcesso.create({', 'paciente_acessos'],
@@ -107,7 +106,7 @@ const atualizar = (perfil, tabela, id, dados) => {
   return gravar(perfil, `update public.${tabela} t set ${c} from jsonb_populate_record(null::public.${tabela}, $1::text::jsonb) d where t.id = '${id}' returning to_jsonb(t) as linha`, dados);
 };
 
-const EXEMPLO = { date: '2026-05-06', integer: 3, numeric: 1.5, boolean: true, text: 'texto', 'timestamp with time zone': '2026-05-06T12:00:00+00:00' };
+const EXEMPLO = { date: '2026-05-06', integer: 3, numeric: 1.5, boolean: true, text: 'texto', jsonb: [{ titulo: 'Ficha', campos: [] }], 'timestamp with time zone': '2026-05-06T12:00:00+00:00' };
 const REFERENCIA = {
   paciente_id: REF.paciente, profissional_id: user.id, usuario_id: user.id, pacote_id: REF.pacote,
   contrato_pacote_id: REF.contratoPacote, agendamento_id: REF.agendamento,

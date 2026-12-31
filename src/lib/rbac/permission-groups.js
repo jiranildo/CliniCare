@@ -18,6 +18,8 @@ export const CASA_DA_PERMISSAO = {
   'agenda.manage': ['agenda-consultas', 'agenda'],
   'agendamentos.view': ['agenda-consultas', 'agendamentos'],
   'agendamentos.manage': ['agenda-consultas', 'agendamentos'],
+  'painel.view': ['agenda-consultas', 'painel-chamada'],
+  'salas.manage': ['agenda-consultas', 'fila-atendimento'],
   'atividades.view': ['agenda-consultas', 'atividades'],
   'atividades.manage': ['agenda-consultas', 'atividades'],
 
@@ -46,6 +48,7 @@ export const CASA_DA_PERMISSAO = {
   // Equipe & Estrutura
   'profissionais.view': ['equipe-estrutura', 'profissionais'],
   'profissionais.manage': ['equipe-estrutura', 'profissionais'],
+  'especialidades.manage': ['equipe-estrutura', 'especialidades'],
   'estoque.view': ['equipe-estrutura', 'estoque'],
   'estoque.manage': ['equipe-estrutura', 'estoque'],
 
@@ -61,6 +64,7 @@ export const CASA_DA_PERMISSAO = {
   'controladoria.manage': ['financeiro-fiscal', 'controladoria'],
   'empresas.view': ['equipe-estrutura', 'empresas'],
   'empresas.manage': ['equipe-estrutura', 'empresas'],
+  'clinica.manage': ['administracao-seguranca', 'minha-empresa'],
   'integracoes.manage': ['administracao-seguranca', 'central-integracao'],
 
   // Portal do Paciente

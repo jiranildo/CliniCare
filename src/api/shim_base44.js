@@ -14,12 +14,17 @@ import {
 } from './localStore';
 import { BUCKET, caminhoNoBucket, linkDireto, montarCaminho, validarArquivo } from '@/lib/arquivos';
 import { criarMascara } from '@/lib/ia-privacidade';
-import { filtrarPorAcesso, validarAcesso, vincularAtendimento } from './localAcessos';
-import { aoExcluir, aplicarRegras, filtrarModulos } from './localModulos';
+import { definirEquipe, filtrarPorAcesso, validarAcesso, vincularAtendimento } from './localAcessos';
+import { chamarDaFila, mudarFila, painelDeChamadas, registrarChegada, sincronizarFila } from './localFila';
+import { agendarPeloPortal, cancelarPeloPortal, concluirAtendimento, confirmarPeloPortal, filtrarPortal, livresDaAgenda, profissionaisDoPortal } from './localJornada';
+import { aoExcluir, aplicarRegras, filtrarModulos, incluirModelosPadrao } from './localModulos';
 import { PERFIS_PADRAO } from '@/lib/rbac/default-roles';
 import { ALL_PERMISSION_CODES } from '@/lib/rbac/permission-catalog';
 import { isAdminRole } from '@/lib/rbac/access-control';
 import { hojeISO } from '@/lib/datas';
+
+/** Muda quando o Super Admin troca de empresa: as outras abas recarregam. */
+export const CHAVE_EMPRESA = 'clinicare:empresa';
 
 // Mapeamento de nomes de entidade -> tabelas (Supabase e LocalStore)
 const entityMap = {
@@ -46,6 +51,19 @@ const entityMap = {
   Evolucao: 'evolucoes',
   Prontuario: 'prontuarios',
   RelatorioGerado: 'relatorios_gerados',
+  Especialidade: 'especialidades',
+  TipoModelo: 'tipos_modelo',
+  ModeloClinico: 'modelos_clinicos',
+  DocumentoClinico: 'documentos_clinicos',
+  Sala: 'salas',
+  FilaAtendimento: 'fila_atendimento',
+  EvolucaoComplemento: 'evolucao_complementos',
+  HorarioAtendimento: 'horarios_atendimento',
+  AgendaBloqueio: 'agenda_bloqueios',
+  RegistroDental: 'odontograma_registros',
+  Clinica: 'clinicas',
+  Assinatura: 'assinaturas',
+  AssinaturaCobranca: 'assinatura_cobrancas',
   Empresa: 'empresas',
   EmpresaContato: 'empresa_contatos',
   EmpresaConta: 'empresa_contas',
@@ -146,6 +164,29 @@ const getLocalActor = (db) => {
   return enrichUserWithPermissions((db.users || []).find((u) => u.id === id), db.roles);
 };
 
+/** Empresa em uso, segundo o banco: { id, nome, plataforma, suporte, expira_em }. Nulo no modo local. */
+let contexto = null;
+
+/**
+ * O Super Admin troca de empresa. Dizer em qual ele pensa estar faz o banco recusar a gravação
+ * quando outra aba já trocou ou o prazo do suporte acabou.
+ */
+const comClinica = (dados) => (contexto?.plataforma ? { ...dados, clinica_id: contexto.id } : dados);
+/** No suporte, a lista de usuários não inclui o próprio Super Admin, que é de outra empresa. */
+const soDaClinica = (query, table) => (contexto?.suporte && table === 'users' ? query.eq('clinica_id', contexto.id) : query);
+
+const chamar = async (funcao, dados) => {
+  const { data, error } = await supabase.rpc(funcao, dados);
+  if (error) throw error;
+  return data;
+};
+/** Relê a empresa em uso e avisa as outras abas (ver AuthContext). */
+const trocarEmpresa = async (funcao, dados) => {
+  await chamar(funcao, dados);
+  contexto = await chamar('contexto_da_sessao');
+  localStorage.setItem(CHAVE_EMPRESA, `${contexto?.id}|${Date.now()}`);
+};
+
 const logAuditSafe = (payload) => {
   if (shouldUseLocal()) {
     const db = loadLocalDb();
@@ -159,7 +200,7 @@ const logAuditSafe = (payload) => {
   // Em Supabase, tenta gravar silenciosamente sem bloquear o fluxo principal
   supabase
     .from('audit_logs')
-    .insert({
+    .insert(comClinica({
       action: payload.action,
       entity: payload.entity,
       entity_id: payload.entity_id || null,
@@ -169,7 +210,7 @@ const logAuditSafe = (payload) => {
       details: payload.details || '',
       before: payload.before || null,
       after: payload.after || null,
-    })
+    }))
     .then(() => {})
     .catch(() => {});
 };
@@ -194,7 +235,7 @@ const assinarEmLote = (caminho) => {
 
 const visiveis = (db, tabela) => {
   const ator = getLocalActor(db);
-  return filtrarModulos(db, tabela, filtrarPorAcesso(db, tabela, db[tabela] || [], ator), ator);
+  return filtrarPortal(tabela, filtrarModulos(db, tabela, filtrarPorAcesso(db, tabela, db[tabela] || [], ator), ator), ator);
 };
 
 /** A API devolve no máximo 1000 linhas por vez: sem paginar, saldos e relatórios sairiam incompletos. */
@@ -213,7 +254,19 @@ const buscarTudo = async (montar) => {
 const explicarErro = (error) => {
   if (error?.code === '23503') error.message = 'Este registro está em uso ou depende de outro que não existe mais.';
   if (error?.code === '23505') error.message = 'Já existe um registro com estes dados.';
+  if (error?.code === '42501' && contexto?.suporte && /row-level security/.test(error.message)) {
+    error.message = 'O acesso de suporte terminou ou mudou de empresa. Entre de novo em Empresas Clientes.';
+  }
   return error;
+};
+
+/** Regra do banco: lá, uma função; na demonstração, a equivalente de localFila.js ou localJornada.js. */
+const naRegra = async (local, funcao, dados) => {
+  if (!shouldUseLocal()) return chamar(funcao, dados);
+  const db = loadLocalDb();
+  const resposta = local(db, dados, getLocalActor(db));
+  saveLocalDb(db);
+  return resposta;
 };
 
 const createEntityProxy = (entityName) => {
@@ -234,7 +287,7 @@ const createEntityProxy = (entityName) => {
 
       try {
         const { data, error } = await buscarTudo(() => {
-          const query = supabase.from(table).select('*');
+          const query = soDaClinica(supabase.from(table).select('*'), table);
           return sortStr ? query.order(sortStr.replace(/^-/, ''), { ascending: !sortStr.startsWith('-') }) : query;
         });
         if (error) {
@@ -309,7 +362,7 @@ const createEntityProxy = (entityName) => {
       }
 
       try {
-        const { data: created, error } = await supabase.from(table).insert(payload).select().single();
+        const { data: created, error } = await supabase.from(table).insert(comClinica(payload)).select().single();
         if (error) {
           if (isNetworkFailure(error)) {
             activateLocalFallback(error.message);
@@ -354,6 +407,7 @@ const createEntityProxy = (entityName) => {
         aplicarRegras(db, table, updated, before, getLocalActor(db));
         db[table][idx] = updated;
         vincularAtendimento(db, table, updated, before, getLocalActor(db));
+        if (table === 'agendamentos') sincronizarFila(db, updated, before);
         if (!skipAudit) {
           appendLocalAudit(db, {
             action: 'UPDATE',
@@ -466,7 +520,7 @@ const createEntityProxy = (entityName) => {
 
       try {
         const { data, error } = await buscarTudo(() => {
-          let query = supabase.from(table).select('*');
+          let query = soDaClinica(supabase.from(table).select('*'), table);
           Object.entries(criteria).forEach(([key, value]) => {
             query = query.eq(key, value);
           });
@@ -492,6 +546,26 @@ const createEntityProxy = (entityName) => {
     },
   };
 };
+
+/** Cria a conta de login de outra pessoa sem trocar a sessão de quem está usando o app. */
+async function cadastrarConta(email, senha, dados) {
+  const avulso = createClient(import.meta.env.VITE_PUBLIC_SUPABASE_URL, import.meta.env.VITE_PUBLIC_SUPABASE_ANON_KEY, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    },
+  });
+  const { data, error } = await avulso.auth.signUp({ email, password: senha, options: { data: dados } });
+  // Com confirmação de e-mail ativa, o Supabase não acusa conta repetida: devolve um usuário sem identidade.
+  if (error?.code === 'user_already_exists' || /already registered/i.test(error?.message) || data?.user?.identities?.length === 0) {
+    throw new Error('Já existe uma conta com este e-mail. Use outro.');
+  }
+  if (error?.code === 'weak_password') throw new Error('Senha fraca: use letras maiúsculas, minúsculas e números.');
+  if (error) throw error;
+  return data;
+}
 
 export const base44 = {
   system: {
@@ -537,7 +611,9 @@ export const base44 = {
 
         const { data: profile } = await supabase.from('users').select('*').eq('id', user.id).single();
         const { data: rolesData } = await supabase.from('roles').select('*');
-        return enrichUserWithPermissions({ ...user, ...profile }, rolesData || []);
+        const { data: sessao } = await supabase.rpc('contexto_da_sessao');
+        contexto = sessao || null;
+        return { ...enrichUserWithPermissions({ ...user, ...profile }, rolesData || []), empresa: contexto };
       } catch (err) {
         if (isNetworkFailure(err)) {
           activateLocalFallback(err.message);
@@ -563,6 +639,7 @@ export const base44 = {
         window.location.href = '/';
         return;
       }
+      if (contexto?.suporte) await supabase.rpc('suporte_sair');
       await supabase.auth.signOut();
       window.location.reload();
     },
@@ -720,26 +797,11 @@ export const base44 = {
         return { data: { user: enrichUserWithPermissions(newUser, db.roles) }, error: null };
       }
 
-      const tempClient = createClient(
-        import.meta.env.VITE_PUBLIC_SUPABASE_URL,
-        import.meta.env.VITE_PUBLIC_SUPABASE_ANON_KEY,
-        {
-          auth: {
-            persistSession: false,
-            autoRefreshToken: false,
-            detectSessionInUrl: false,
-            storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
-          },
-        }
-      );
+      // O convite diz ao banco em que clínica a conta nova entra (ver handle_new_user).
+      const { error: erroConvite } = await supabase.from('convites').insert(comClinica({ email: normalizedEmail, perfil: userData?.role || 'PROFISSIONAL' }));
+      if (erroConvite) throw erroConvite;
 
-      const { data, error } = await tempClient.auth.signUp({
-        email: normalizedEmail,
-        password,
-        options: { data: userData },
-      });
-
-      if (error) throw error;
+      const data = await cadastrarConta(normalizedEmail, password, userData);
 
       if (data.user && userData) {
         const { error: upsertError } = await supabase.from('users').upsert({
@@ -748,6 +810,10 @@ export const base44 = {
           email: normalizedEmail,
         });
         if (upsertError) throw upsertError;
+        logAuditSafe({
+          action: 'USER_CREATE', entity: 'User', entity_id: data.user.id,
+          details: `Criou usuário ${normalizedEmail} com perfil ${userData.role || 'padrão'}.`,
+        });
       }
       return { data, error: null };
     },
@@ -775,14 +841,22 @@ export const base44 = {
       }
 
       if (userData) {
-        const { error } = await supabase.from('users').update(sanitizePayload(userData)).eq('id', userId);
+        const { data: alterado, error } = await supabase.from('users').update(sanitizePayload(userData)).eq('id', userId).select('email').maybeSingle();
         if (error) throw error;
+        if (!alterado) throw new Error('Usuário não encontrado ou sem permissão para alterar.');
+        const bloqueio = { ativo: 'liberado', inativo: 'bloqueado' }[userData.status];
+        logAuditSafe({
+          action: 'USER_UPDATE', entity: 'User', entity_id: userId, after: userData,
+          details: `Atualizou usuário ${alterado.email}${bloqueio ? ` (acesso ${bloqueio})` : ''}.`,
+        });
       }
 
       if (password) {
-        throw new Error(
-          'Alteração de senha de outro usuário no Supabase exige Edge Function / Service Role key.'
-        );
+        const { error } = await supabase.functions.invoke('redefinir-senha', { body: { usuario_id: userId, senha: password } });
+        if (error) {
+          const detalhe = await error.context?.json?.().catch(() => null);
+          throw new Error(detalhe?.erro || 'Não foi possível redefinir a senha.');
+        }
       }
       return { success: true };
     },
@@ -888,10 +962,108 @@ export const base44 = {
       if (error) throw error;
       return data || [];
     },
-    /** Com quem o usuário pode agendar: quem não vê todos os pacientes agenda só para si. */
-    profissionaisDaAgenda: async () => {
-      const [equipe, eu] = await Promise.all([base44.acessos.listarProfissionais(), base44.auth.me()]);
-      return eu?.permissions?.includes('pacientes.view_all') ? equipe : equipe.filter((p) => p.id === eu?.id);
+    /** Quem atende e com quem é compartilhado. Ninguém atendendo = qualquer profissional pode atender. */
+    definirEquipe: async (pacienteId, atende, compartilha) => {
+      if (!shouldUseLocal()) return chamar('definir_equipe_do_paciente', { p_paciente: pacienteId, p_atende: atende, p_compartilha: compartilha });
+      const db = loadLocalDb();
+      definirEquipe(db, pacienteId, atende, compartilha, getLocalActor(db));
+      saveLocalDb(db);
+    },
+  },
+
+  /** Fila do dia e painel de chamada. Quem confere tudo é o banco (funções fila_* e painel_de_chamadas). */
+  fila: {
+    hoje: async () => {
+      const inicio = new Date(`${hojeISO()}T00:00:00-03:00`).toISOString();
+      if (shouldUseLocal()) return visiveis(loadLocalDb(), 'fila_atendimento').filter((f) => f.chegou_em >= inicio);
+      const { data, error } = await supabase.from('fila_atendimento').select('*').gte('chegou_em', inicio).order('chegou_em');
+      if (error) throw error;
+      return data;
+    },
+    /** Com consulta marcada (`agendamento`) ou direto no balcão (`paciente` e, se quiser, `profissional`). */
+    registrarChegada: ({ agendamento = null, paciente = null, profissional = null, prioridade }) =>
+      naRegra(registrarChegada, 'fila_registrar_chegada', { p_agendamento: agendamento, p_paciente: paciente, p_profissional: profissional, p_prioridade: prioridade }),
+    chamar: (id, sala) => naRegra(chamarDaFila, 'fila_chamar', { p_fila: id, p_sala: sala }),
+    mudar: (id, { situacao = null, prioridade = null }) => naRegra(mudarFila, 'fila_mudar', { p_fila: id, p_situacao: situacao, p_prioridade: prioridade }),
+    painel: async () => (shouldUseLocal() ? painelDeChamadas(loadLocalDb()) : chamar('painel_de_chamadas')),
+  },
+
+  atendimento: {
+    /** Fecha o registro, a consulta, a cobrança e o retorno de uma vez. Devolve { cobranca, retorno }. */
+    concluir: (evolucao, retorno = null) => naRegra(concluirAtendimento, 'concluir_atendimento', { p_evolucao: evolucao, p_retorno: retorno }),
+  },
+
+  agenda: {
+    livres: ({ profissional, de, ate, ignorar = null }) =>
+      naRegra(livresDaAgenda, 'horarios_livres', { p_profissional: profissional, p_de: de, p_ate: ate, p_ignorar: ignorar }),
+    /** Série de consultas: ou entram todas, ou nenhuma. */
+    criarSerie: async (consultas) => {
+      if (shouldUseLocal()) {
+        const db = loadLocalDb();
+        const ator = getLocalActor(db);
+        const novas = consultas.map((c) => ({ ...sanitizePayload(c), id: makeId('age'), created_at: nowISO(), created_date: hojeISO(), updated_at: nowISO() }));
+        novas.forEach((c) => {
+          aplicarRegras(db, 'agendamentos', c, null, ator);
+          db.agendamentos.unshift(c);
+          vincularAtendimento(db, 'agendamentos', c, null, ator);
+        });
+        saveLocalDb(db);
+        return novas;
+      }
+      const { data, error } = await supabase.from('agendamentos').insert(consultas.map((c) => comClinica(sanitizePayload(c)))).select();
+      if (error) throw explicarErro(error);
+      logAuditSafe({ action: 'CREATE', entity: 'Agendamento', details: `Criou uma série de ${data.length} agendamentos`, after: { ids: data.map((a) => a.id) } });
+      return data;
+    },
+  },
+
+  /** O que o paciente faz sozinho. */
+  portal: {
+    profissionais: () => naRegra(profissionaisDoPortal, 'portal_profissionais', {}),
+    agendar: ({ paciente, profissional, data, horario, motivo = null, remarcar = null }) =>
+      naRegra(agendarPeloPortal, 'portal_agendar', { p_paciente: paciente, p_profissional: profissional, p_data: data, p_horario: horario, p_motivo: motivo, p_remarcar: remarcar }),
+    confirmar: (id) => naRegra(confirmarPeloPortal, 'portal_confirmar', { p_agendamento: id }),
+    cancelar: (id, motivo = null) => naRegra(cancelarPeloPortal, 'portal_cancelar', { p_agendamento: id, p_motivo: motivo }),
+  },
+
+  /** Acrescenta os modelos da biblioteca que a empresa ainda não tem. Devolve quantos entraram. */
+  incluirModelosPadrao: async () => {
+    if (!shouldUseLocal()) return chamar('incluir_modelos_padrao');
+    const db = loadLocalDb();
+    if (!getLocalActor(db)?.permissions?.includes('especialidades.manage')) throw new Error('Você não pode alterar os modelos.');
+    const incluidos = incluirModelosPadrao(db);
+    saveLocalDb(db);
+    return incluidos;
+  },
+
+  /** Empresas que usam o CliniCare. O banco só atende o Super Admin da Administradora. */
+  plataforma: {
+    listar: async () => (shouldUseLocal() ? [] : chamar('listar_clinicas')),
+    entrar: (id) => trocarEmpresa('suporte_entrar', { p_clinica: id }),
+    sair: () => trocarEmpresa('suporte_sair'),
+    /** A empresa perdeu o acesso com o app aberto (assinatura vencida ou suspensa)? */
+    bloqueada: async () => {
+      if (shouldUseLocal()) return false;
+      const { data } = await supabase.rpc('contexto_da_sessao');
+      return Boolean(data?.bloqueio);
+    },
+    mudarSituacao: (id, status, motivo) => chamar('clinica_situacao', { p_clinica: id, p_status: status, p_motivo: motivo }),
+    /** Previsto e recebido por mês, atrasos e movimentações de todas as empresas. */
+    painel: () => chamar('assinaturas_painel'),
+    /** Cobranças e histórico de uma empresa. */
+    detalhe: (id) => chamar('assinatura_detalhe', { p_clinica: id }),
+    renovar: (id, { fim, valor, motivo }) => chamar('assinatura_renovar', { p_clinica: id, p_fim: fim, p_valor: valor, p_motivo: motivo }),
+    cancelarRenovacao: (id, motivo) => chamar('assinatura_cancelar', { p_clinica: id, p_motivo: motivo }),
+    /** acao: pagar, isentar ou reabrir. */
+    cobranca: (id, acao, dados) => chamar('cobranca_registrar', { p_cobranca: id, p_acao: acao, p_dados: dados }),
+    /** Identificação fiscal, assinatura e dados cadastrais (só os enviados) de uma empresa que já existe. */
+    salvarEmpresa: (id, dados) => chamar('empresa_salvar', { p_clinica: id, p_dados: dados }),
+    /** Apaga de vez uma empresa que nunca foi usada, com os logins dela. O banco recusa as demais. */
+    excluir: (id, { nome, motivo }) => chamar('empresa_excluir', { p_clinica: id, p_nome: nome, p_motivo: motivo }),
+    /** Empresa, assinatura e administrador, tudo ou nada: o banco cria a empresa junto com a conta. */
+    criarEmpresa: async (dados, { nome, email, senha }) => {
+      const pedido = await chamar('empresa_preparar', { p_dados: dados, p_admin_nome: nome, p_admin_email: email });
+      await cadastrarConta(email.trim().toLowerCase(), senha, { full_name: nome, empresa_pendente: pedido });
     },
   },
 

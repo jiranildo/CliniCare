@@ -32,6 +32,7 @@ export default function PacienteAcessosButton({ paciente }) {
     enabled: gerencia || compartilha,
   });
   const atende = acessos.some((a) => a.profissional_id === user?.id && a.tipo === 'atendimento');
+  const livre = Boolean(paciente.atendimento_livre);
   const podeAlterar = gerencia || (compartilha && atende);
 
   const { data: equipe = [] } = useQuery({
@@ -99,7 +100,12 @@ export default function PacienteAcessosButton({ paciente }) {
             </div>
 
             <div className="p-6 space-y-5 overflow-y-auto">
-              <form
+              {livre && (
+                <p className="text-sm text-slate-600">
+                  Qualquer profissional da clínica pode atender este paciente. Para definir um profissional, edite o cadastro em Pacientes.
+                </p>
+              )}
+              {!livre && <form
                 className="space-y-3"
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -138,10 +144,10 @@ export default function PacienteAcessosButton({ paciente }) {
                   {liberar.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
                   Liberar acesso
                 </button>
-              </form>
+              </form>}
 
               <ul className="divide-y divide-slate-100 border-t border-slate-100">
-                {!isLoading && acessos.length === 0 && (
+                {!isLoading && !livre && acessos.length === 0 && (
                   <li className="py-4 text-sm text-slate-500">Nenhum profissional vinculado a este paciente.</li>
                 )}
                 {acessos.map((a) => {

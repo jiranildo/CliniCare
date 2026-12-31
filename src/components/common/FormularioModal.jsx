@@ -13,10 +13,13 @@ function Campo({ campo, valor, mudar, referencias }) {
   const id = useId();
   const comum = { id, required: campo.obrigatorio, value: valor ?? '', onChange: (e) => mudar(e.target.value), className: CLASSE_CAMPO };
   const opcoes = campo.referencia ? referencias[campo.referencia] || [] : campo.opcoes;
-  const largo = campo.largo || ['texto-longo', 'marcacoes'].includes(campo.tipo);
+  const { Componente } = campo;
+  const largo = campo.largo || Componente || ['texto-longo', 'marcacoes'].includes(campo.tipo);
 
   let controle;
-  if (campo.tipo === 'marcacoes') {
+  if (Componente) {
+    controle = <Componente valor={valor} mudar={mudar} />;
+  } else if (campo.tipo === 'marcacoes') {
     controle = (
       <div className="flex flex-wrap gap-3" role="group" aria-labelledby={`${id}-r`}>
         {opcoes.map((o) => (
@@ -48,16 +51,16 @@ function Campo({ campo, valor, mudar, referencias }) {
   } else if (campo.tipo === 'texto-longo') {
     controle = <textarea {...comum} rows={4} maxLength={campo.maximo} />;
   } else {
-    const tipo = { numero: 'number', data: 'date', email: 'email', url: 'url' }[campo.tipo] || 'text';
+    const tipo = { numero: 'number', data: 'date', hora: 'time', email: 'email', url: 'url', senha: 'password' }[campo.tipo] || 'text';
     const limites = campo.tipo === 'numero'
       ? { min: campo.minimo, max: campo.maximo, step: campo.passo || 0.01 }
       : { minLength: campo.minimo };
-    controle = <input {...comum} type={tipo} {...limites} />;
+    controle = <input {...comum} type={tipo} {...limites} autoComplete={campo.tipo === 'senha' ? 'new-password' : undefined} />;
   }
 
   return (
     <div className={largo ? 'sm:col-span-2' : ''}>
-      <label id={`${id}-r`} htmlFor={campo.tipo === 'marcacoes' ? undefined : id} className="block text-xs font-semibold text-slate-600 mb-1">
+      <label id={`${id}-r`} htmlFor={Componente || campo.tipo === 'marcacoes' ? undefined : id} className="block text-xs font-semibold text-slate-600 mb-1">
         {campo.rotulo}{campo.obrigatorio && ' *'}
       </label>
       {controle}

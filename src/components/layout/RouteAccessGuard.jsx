@@ -20,6 +20,7 @@ export function RouteAccessGuard({ children }) {
   const allowed = canAccessRoute(pathname, {
     role: user.role,
     permissions: user.permissions,
+    empresa: user.empresa,
   });
 
   if (allowed) return children;

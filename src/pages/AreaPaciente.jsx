@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-import AgendamentoModal from "@/components/agendamentos/AgendamentoModal";
 import {
   Calendar,
   FileText,
@@ -33,10 +32,6 @@ export default function AreaPaciente() {
   const [paciente, setPaciente] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-
-  // Modal states
-  const [showAgendamentoModal, setShowAgendamentoModal] = useState(false);
-  const [agendamentoSelecionado, setAgendamentoSelecionado] = useState(null);
 
   useEffect(() => {
     const loadUser = async () => {
@@ -115,17 +110,6 @@ export default function AreaPaciente() {
     enabled: !!paciente,
   });
 
-  const { data: profissionais = [] } = useQuery({
-    queryKey: ['profissionais-ativos'],
-    queryFn: async () => {
-      // Fetch all professionals. If there is an 'active' flag, filter by it.
-      // Assuming list returns all. 
-      const all = await base44.entities.Profissional.list('full_name');
-      return all;
-    },
-    enabled: !!paciente
-  });
-
   const handleSelecionarPaciente = (pacienteSelecionado) => {
     localStorage.setItem('admin_paciente_selecionado', pacienteSelecionado.id);
     setPaciente(pacienteSelecionado);
@@ -134,16 +118,6 @@ export default function AreaPaciente() {
   const handleVoltarSelecao = () => {
     localStorage.removeItem('admin_paciente_selecionado');
     setPaciente(null);
-  };
-
-  const handleNovoAgendamento = () => {
-    setAgendamentoSelecionado({
-      paciente_id: paciente.id,
-      paciente_nome: paciente.nome_completo,
-      status: 'agendado',
-      tipo_consulta: 'retorno' // Default
-    });
-    setShowAgendamentoModal(true);
   };
 
   // Se é admin e não selecionou paciente, mostrar lista de seleção
@@ -292,13 +266,11 @@ export default function AreaPaciente() {
             </p>
           </div>
           <div className="flex gap-2">
-            <Button
-              onClick={handleNovoAgendamento}
-              className="bg-cyan-600 hover:bg-cyan-700 text-white"
-            >
-              <Calendar className="w-4 h-4 mr-2" />
-              Novo Agendamento
-            </Button>
+            {!isAdmin && (
+              <Button asChild className="bg-cyan-600 hover:bg-cyan-700 text-white">
+                <Link to={`${createPageUrl("MeusAgendamentos")}?novo=1`}><Calendar className="w-4 h-4 mr-2" /> Agendar consulta</Link>
+              </Button>
+            )}
 
             {isAdmin && (
               <Button
@@ -491,7 +463,7 @@ export default function AreaPaciente() {
                       </div>
                       <div>
                         <p className="font-semibold text-slate-800">
-                          {agendamento.profissional_nome}
+                          {agendamento.profissional_nome || 'Qualquer profissional'}
                         </p>
                         <p className="text-sm text-slate-600">
                           {format(parseISO(agendamento.data), "EEEE, dd/MM/yyyy", { locale: ptBR })} às {agendamento.horario}
@@ -557,15 +529,6 @@ export default function AreaPaciente() {
               </div>
             </CardContent>
           </Card>
-        )}
-
-        {showAgendamentoModal && paciente && (
-          <AgendamentoModal
-            agendamento={agendamentoSelecionado}
-            pacientes={[paciente]}
-            profissionais={profissionais}
-            onClose={() => setShowAgendamentoModal(false)}
-          />
         )}
       </div>
     </div>
