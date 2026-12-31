@@ -93,6 +93,7 @@ export default function PacienteModal({ paciente, onClose }) {
     dados_bancarios: '',
     dia_vencimento: 10,
     observacoes_financeiras: '',
+    sem_lembrete_whatsapp: false,
     acesso_plataforma_ativo: false,
     data_convite_acesso: '',
     data_primeiro_acesso: '',
@@ -370,6 +371,11 @@ export default function PacienteModal({ paciente, onClose }) {
                     required
                   />
                 </div>
+
+                <label className="flex items-center gap-2 text-sm text-slate-700 md:col-span-2">
+                  <input type="checkbox" checked={!!formData.sem_lembrete_whatsapp} onChange={(e) => setFormData({ ...formData, sem_lembrete_whatsapp: e.target.checked })} />
+                  O paciente não quer receber lembretes pelo WhatsApp
+                </label>
 
                 <div className="space-y-2">
                   <Label>Telefone Emergência</Label>

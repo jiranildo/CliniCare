@@ -5,6 +5,7 @@
 import { calcularPrioridade, STATUS } from '../lib/modulos/chamados.js';
 import { centavos } from '../lib/modulos/financas.js';
 import { ESPECIALIDADES_INICIAIS, MODELOS_INICIAIS, TIPOS_INICIAIS } from '../lib/modulos/modelos-iniciais.js';
+import { regrasDaConfig } from '../lib/modulos/integracoes.js';
 import { prepararFila } from './localFila.js';
 import { aoExcluirDaJornada, prepararJornada, regrasDaJornada } from './localJornada.js';
 import { PERFIS_PADRAO } from '../lib/rbac/default-roles.js';
@@ -67,6 +68,7 @@ export function prepararModulos(db) {
     (db.roles || []).filter((r) => r.code === 'SUPER_ADMIN').forEach((r) => { r.permissions = [...new Set([...(r.permissions || []), 'clinica.manage'])]; });
   }
   db.assinaturas ??= [];
+  db.integracao_configs ??= [];
   prepararFila(db);
   prepararJornada(db);
   prepararEspecialidades(db);
@@ -121,9 +123,12 @@ export function aplicarRegras(db, tabela, r, antes, ator, agora = new Date().toI
     throw new Error('Razão social, CNPJ e assinatura: só o CliniCare altera.');
   }
   regrasDaJornada(db, tabela, r, antes, ator);
+  if (tabela === 'integracao_configs') regrasDaConfig(r, antes);
   if (tabela === 'documentos_clinicos') {
     const iguais = (a, b) => ['tipo', 'titulo', 'conteudo', 'cancelado_motivo'].every((c) => (a[c] || null) === (b[c] || null));
-    if (antes && !antes.cancelado_em && iguais(r, antes)) {
+    if (antes && !antes.cancelado_em && !antes.assinado_caminho && r.assinado_caminho && iguais(r, antes)) {
+      Object.assign(r, antes, { assinado_caminho: r.assinado_caminho, assinado_em: agora, assinado_por: ator?.full_name });
+    } else if (antes && !antes.cancelado_em && iguais(r, antes)) {
       Object.assign(r, antes, { liberado_em: r.liberado_em ? agora : null });
     } else if (antes) {
       if (antes.cancelado_em || !r.cancelado_motivo?.trim()) throw new Error('Documento emitido não pode ser alterado. Cancele, com motivo, e emita outro.');

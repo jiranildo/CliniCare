@@ -449,7 +449,7 @@ export const PRODUCTS_CATALOG = [
       {
         id: 'central-integracao',
         label: 'Central de Integração',
-        description: 'Sistemas conectados, endpoints e ocorrências.',
+        description: 'IA, WhatsApp, assinatura digital, limites de uso e sistemas conectados.',
         href: '/CentralIntegracao',
         iconName: 'Network',
         colorClass: 'from-indigo-700 to-sky-700',

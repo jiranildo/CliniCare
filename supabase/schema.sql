@@ -1419,6 +1419,71 @@ alter table public.agendamentos
   add column if not exists lembrete_em timestamptz;
 create index if not exists idx_agendamentos_profissional_dia on public.agendamentos (profissional_id, data);
 
+-- Central de Integração: um provedor por serviço em cada empresa. A chave não fica aqui: ver integracao_segredos.
+create table if not exists public.integracao_configs (
+  id uuid primary key default gen_random_uuid(),
+  servico text not null check (servico in ('ia', 'whatsapp', 'assinatura')),
+  provedor text not null check (provedor ~ '^[a-z0-9_]{2,30}$'),
+  opcoes jsonb not null default '{}' check (jsonb_typeof(opcoes) = 'object'),
+  ativo boolean not null default false,
+  aceite boolean not null default false,
+  limite_mes bigint check (limite_mes > 0), -- IA: tokens; WhatsApp: mensagens. Vazio: sem limite.
+  limite_usuario_mes bigint check (limite_usuario_mes > 0),
+  limite_resposta int not null default 16000 check (limite_resposta between 1000 and 32000),
+  -- Daqui para baixo quem preenche é o servidor (ver guard_integracao_configs).
+  chave_final text,
+  chave_em timestamptz,
+  testado_em timestamptz,
+  teste_ok boolean,
+  teste_mensagem text,
+  aceite_em timestamptz,
+  aceite_por text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+-- Chave do provedor, cifrada. Sem política de acesso: só as Edge Functions leem (service role).
+create table if not exists public.integracao_segredos (
+  id uuid primary key default gen_random_uuid(),
+  config_id uuid not null unique references public.integracao_configs(id) on delete cascade,
+  cifrado text not null,
+  created_at timestamptz not null default now()
+);
+-- Tokens de cada pedido à IA. Nunca guarda o texto enviado nem a resposta.
+create table if not exists public.ia_uso (
+  id uuid primary key default gen_random_uuid(),
+  usuario_id uuid, -- vazio quando é o suporte
+  usuario_nome text,
+  provedor text not null,
+  modelo text not null,
+  situacao text not null default 'reservado' check (situacao in ('reservado', 'concluido', 'erro')),
+  tokens_reservados int not null default 0,
+  tokens_entrada int not null default 0,
+  tokens_saida int not null default 0,
+  -- Pedido sem retorno conta pelo máximo que poderia ter gasto.
+  tokens_total int generated always as (case when situacao = 'reservado' then tokens_reservados else tokens_entrada + tokens_saida end) stored,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.whatsapp_envios (
+  id uuid primary key default gen_random_uuid(),
+  agendamento_id uuid not null references public.agendamentos(id) on delete cascade,
+  data date not null,
+  horario text not null,
+  situacao text not null default 'enviando' check (situacao in ('enviando', 'enviado', 'erro')),
+  automatico boolean not null default false,
+  usuario_nome text,
+  mensagem_id text,
+  erro text,
+  created_at timestamptz not null default now()
+);
+-- Um lembrete por horário marcado: remarcar permite outro.
+create unique index if not exists whatsapp_envios_um_por_horario on public.whatsapp_envios (agendamento_id, data, horario) where situacao <> 'erro';
+alter table public.pacientes add column if not exists sem_lembrete_whatsapp boolean not null default false;
+-- PDF assinado fora do sistema (certificado digital ou gov.br) e anexado ao documento emitido.
+alter table public.documentos_clinicos
+  add column if not exists assinado_caminho text,
+  add column if not exists assinado_em timestamptz,
+  add column if not exists assinado_por text;
+
 create or replace function public.tabelas_da_clinica()
 returns setof text as $$
   select c.relname::text from pg_catalog.pg_class c
@@ -2790,11 +2855,269 @@ begin
   end loop;
   foreach t in array array['empresas', 'empresa_contatos', 'empresa_contas', 'empresa_interacoes', 'integracoes',
       'integracao_endpoints', 'chamados', 'centros_custo', 'plano_contas', 'contas_bancarias', 'despesas_recorrentes',
-      'titulos', 'movimentos_bancarios', 'orcamentos', 'publicacoes', 'google_conexoes', 'salas'] loop
+      'titulos', 'movimentos_bancarios', 'orcamentos', 'publicacoes', 'google_conexoes', 'salas', 'integracao_configs'] loop
     execute format('drop trigger if exists set_updated_at on public.%I', t);
     execute format('create trigger set_updated_at before update on public.%I for each row execute function public.set_updated_at()', t);
   end loop;
 end $$;
+
+-- -----------------------------------------------------------------------------
+-- Central de Integração: IA, WhatsApp e assinatura, com limites por empresa
+-- As funções ia_*, whatsapp_* são só das Edge Functions (service role): devolvem a chave cifrada.
+-- -----------------------------------------------------------------------------
+create unique index if not exists integracao_configs_um_por_servico on public.integracao_configs (clinica_id, servico);
+create index if not exists idx_ia_uso_mes on public.ia_uso (clinica_id, created_at);
+create index if not exists idx_whatsapp_envios_mes on public.whatsapp_envios (clinica_id, created_at);
+
+create or replace function public.inicio_do_mes()
+returns timestamptz as $$
+  select date_trunc('month', public.hoje()::timestamp) at time zone 'America/Sao_Paulo';
+$$ language sql stable set search_path = '';
+
+create or replace function public.guard_integracao_configs()
+returns trigger as $$
+declare
+  trocou boolean := false;
+begin
+  if auth.uid() is null then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    new.ativo := false;
+    new.aceite := false;
+    new.chave_final := null; new.chave_em := null;
+    new.testado_em := null; new.teste_ok := null; new.teste_mensagem := null;
+    new.aceite_em := null; new.aceite_por := null;
+  else
+    if new.servico <> old.servico then
+      raise exception 'O serviço não pode ser trocado.' using errcode = '23514';
+    end if;
+    -- A chave só vale para o endereço em que foi cadastrada: trocar o destino a mandaria para outro lugar.
+    trocou := new.provedor <> old.provedor or (new.opcoes ->> 'url_base') is distinct from (old.opcoes ->> 'url_base');
+    new.chave_final := old.chave_final; new.chave_em := old.chave_em;
+    new.testado_em := old.testado_em; new.teste_ok := old.teste_ok; new.teste_mensagem := old.teste_mensagem;
+    new.aceite_em := old.aceite_em; new.aceite_por := old.aceite_por;
+    if trocou then
+      delete from public.integracao_segredos where config_id = old.id;
+      new.ativo := false;
+      new.aceite := false;
+      new.chave_final := null; new.chave_em := null;
+      new.testado_em := null; new.teste_ok := null; new.teste_mensagem := null;
+    end if;
+    if not new.aceite then
+      new.aceite_em := null; new.aceite_por := null;
+    elsif not old.aceite then
+      new.aceite_em := now();
+      new.aceite_por := (select full_name from public.users where id = auth.uid());
+    end if;
+  end if;
+  if new.ativo then
+    if new.servico = 'assinatura' then
+      raise exception 'A assinatura pelo provedor ainda não está disponível. Use o PDF assinado, em Documentos.' using errcode = '23514';
+    end if;
+    if new.chave_final is null then
+      raise exception 'Cadastre a chave do provedor antes de ativar.' using errcode = '23514';
+    end if;
+    if not new.aceite then
+      raise exception 'Confirme o uso dos dados dos pacientes pelo provedor antes de ativar.' using errcode = '23514';
+    end if;
+    if new.servico = 'ia' and coalesce(trim(new.opcoes ->> 'modelo'), '') = '' then
+      raise exception 'Escolha o modelo de IA antes de ativar.' using errcode = '23514';
+    end if;
+  end if;
+  if new.servico = 'ia' and least(new.limite_mes, new.limite_usuario_mes) <= new.limite_resposta then
+    raise exception 'O limite do mês precisa ser maior que o tamanho máximo da resposta.' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$ language plpgsql security definer set search_path = '';
+drop trigger if exists guard_integracao_configs on public.integracao_configs;
+create trigger guard_integracao_configs before insert or update on public.integracao_configs
+  for each row execute function public.guard_integracao_configs();
+
+create or replace function public.log_integracao_configs()
+returns trigger as $$
+declare
+  r public.integracao_configs;
+  acao text;
+begin
+  if tg_op = 'DELETE' then r := old; else r := new; end if;
+  -- Resultado de teste não é mudança de configuração.
+  if tg_op = 'UPDATE' and (to_jsonb(new) - array['testado_em', 'teste_ok', 'teste_mensagem', 'updated_at'])
+      = (to_jsonb(old) - array['testado_em', 'teste_ok', 'teste_mensagem', 'updated_at']) then
+    return null;
+  end if;
+  acao := case when tg_op = 'DELETE' then 'removida' when tg_op = 'INSERT' then 'cadastrada'
+    when new.ativo and not old.ativo then 'ativada' when old.ativo and not new.ativo then 'desativada'
+    when new.chave_em is distinct from old.chave_em then 'com chave trocada' else 'alterada' end;
+  -- A empresa sendo excluída não recebe registro novo.
+  if exists (select 1 from public.clinicas where id = r.clinica_id) then
+    insert into public.audit_logs (clinica_id, action, entity, entity_id, details)
+      values (r.clinica_id, 'INTEGRACAO', 'IntegracaoConfig', r.id::text, format('Integração de %s (%s) %s. Limite do mês: %s.', r.servico, r.provedor, acao, coalesce(r.limite_mes::text, 'nenhum')));
+  end if;
+  return null;
+end;
+$$ language plpgsql security definer set search_path = '';
+drop trigger if exists log_integracao_configs on public.integracao_configs;
+create trigger log_integracao_configs after insert or update or delete on public.integracao_configs
+  for each row execute function public.log_integracao_configs();
+
+-- O que está ligado na empresa, para as telas mostrarem ou não os botões. Sem provedor nem limites.
+create or replace function public.integracoes_ativas()
+returns text[] as $$
+  select coalesce(array_agg(servico order by servico), '{}') from public.integracao_configs
+  where ativo and clinica_id = public.clinica_atual();
+$$ language sql security definer stable set search_path = '';
+revoke execute on function public.integracoes_ativas() from public, anon;
+grant execute on function public.integracoes_ativas() to authenticated;
+
+-- Consumo do mês. Sem security definer: vale a RLS de quem consulta.
+create or replace function public.integracoes_consumo()
+returns jsonb as $$
+  select jsonb_build_object(
+    'ia', (select coalesce(sum(tokens_total), 0) from public.ia_uso where created_at >= public.inicio_do_mes()),
+    'pedidos', (select count(*) from public.ia_uso where created_at >= public.inicio_do_mes()),
+    'whatsapp', (select count(*) from public.whatsapp_envios where situacao <> 'erro' and created_at >= public.inicio_do_mes()),
+    'whatsapp_erros', (select count(*) from public.whatsapp_envios where situacao = 'erro' and created_at >= public.inicio_do_mes()),
+    'usuarios', (select coalesce(jsonb_agg(x order by x.tokens desc), '[]') from (
+      select coalesce(usuario_id::text, usuario_nome) id, max(usuario_nome) nome, count(*) pedidos, sum(tokens_total) tokens
+      from public.ia_uso where created_at >= public.inicio_do_mes() group by 1) x),
+    'modelos', (select coalesce(jsonb_agg(x order by x.tokens desc), '[]') from (
+      select provedor || ':' || modelo id, provedor, modelo, count(*) pedidos, sum(tokens_entrada) entrada, sum(tokens_saida) saida, sum(tokens_total) tokens
+      from public.ia_uso where created_at >= public.inicio_do_mes() group by provedor, modelo) x),
+    'envios', (select coalesce(jsonb_agg(x order by x.created_at desc), '[]') from (
+      select id, data, horario, situacao, automatico, usuario_nome, erro, created_at from public.whatsapp_envios order by created_at desc limit 50) x));
+$$ language sql stable set search_path = '';
+revoke execute on function public.integracoes_consumo() from public, anon;
+grant execute on function public.integracoes_consumo() to authenticated;
+
+-- Separa os tokens antes de chamar a IA: pedidos simultâneos não passam juntos do limite.
+create or replace function public.ia_reservar(p_clinica uuid, p_usuario uuid, p_entrada int)
+returns jsonb as $$
+declare
+  c public.integracao_configs;
+  u public.users;
+  pedido int;
+  usado bigint;
+  novo uuid;
+begin
+  select * into c from public.integracao_configs where clinica_id = p_clinica and servico = 'ia' for update;
+  if c.id is null or not c.ativo then
+    raise exception 'A IA não está ativa nesta empresa. O administrador ativa na Central de Integração.' using errcode = 'P0001', hint = 'desligada';
+  end if;
+  select * into u from public.users where id = p_usuario;
+  pedido := greatest(p_entrada, 0) + c.limite_resposta;
+  if c.limite_mes is not null then
+    select coalesce(sum(tokens_total), 0) into usado from public.ia_uso where clinica_id = p_clinica and created_at >= public.inicio_do_mes();
+    if usado + pedido > c.limite_mes then
+      raise exception 'Este pedido passa do limite mensal de tokens da empresa.' using errcode = 'P0001', hint = 'limite';
+    end if;
+  end if;
+  if c.limite_usuario_mes is not null then
+    select coalesce(sum(tokens_total), 0) into usado from public.ia_uso where clinica_id = p_clinica and usuario_id = p_usuario and created_at >= public.inicio_do_mes();
+    if usado + pedido > c.limite_usuario_mes then
+      raise exception 'Este pedido passa do seu limite mensal de tokens.' using errcode = 'P0001', hint = 'limite';
+    end if;
+  end if;
+  insert into public.ia_uso (clinica_id, usuario_id, usuario_nome, provedor, modelo, tokens_reservados)
+    values (p_clinica, case when u.clinica_id = p_clinica then u.id end, coalesce(u.full_name, 'Usuário') || case when u.clinica_id = p_clinica then '' else ' (suporte)' end,
+      c.provedor, c.opcoes ->> 'modelo', pedido) returning id into novo;
+  return jsonb_build_object('id', novo, 'provedor', c.provedor, 'opcoes', c.opcoes, 'limite_resposta', c.limite_resposta,
+    'cifrado', (select cifrado from public.integracao_segredos where config_id = c.id));
+end;
+$$ language plpgsql security definer set search_path = '';
+
+create or replace function public.ia_concluir(p_uso uuid, p_ok boolean, p_entrada int, p_saida int)
+returns void as $$
+  update public.ia_uso set situacao = case when p_ok then 'concluido' else 'erro' end,
+    tokens_entrada = greatest(coalesce(p_entrada, 0), 0), tokens_saida = greatest(coalesce(p_saida, 0), 0)
+  where id = p_uso and situacao = 'reservado';
+$$ language sql security definer set search_path = '';
+
+-- Confere a consulta, o paciente e o limite, e registra antes de enviar: o mesmo lembrete não sai duas vezes.
+create or replace function public.whatsapp_reservar(p_clinica uuid, p_agendamento uuid, p_usuario uuid)
+returns jsonb as $$
+declare
+  c public.integracao_configs;
+  a public.agendamentos;
+  p public.pacientes;
+  fone text;
+  novo uuid;
+begin
+  select * into c from public.integracao_configs where clinica_id = p_clinica and servico = 'whatsapp' for update;
+  if c.id is null or not c.ativo then
+    raise exception 'O WhatsApp automático não está ativo nesta empresa.' using errcode = 'P0001', hint = 'desligada';
+  end if;
+  select * into a from public.agendamentos where id = p_agendamento and clinica_id = p_clinica;
+  if a.id is null or a.status not in ('agendado', 'confirmado') or a.data < public.hoje() then
+    raise exception 'Esta consulta não está em aberto.' using errcode = 'P0001';
+  end if;
+  select * into p from public.pacientes where id = a.paciente_id and clinica_id = p_clinica;
+  if p.id is null or p.sem_lembrete_whatsapp then
+    raise exception 'Este paciente não recebe lembretes pelo WhatsApp.' using errcode = 'P0001';
+  end if;
+  fone := regexp_replace(regexp_replace(coalesce(p.telefone, ''), '[^0-9]', '', 'g'), '^0+', '');
+  if length(fone) in (10, 11) then
+    fone := '55' || fone;
+  end if;
+  if fone !~ '^55[0-9]{10,11}$' then
+    raise exception 'O paciente está sem telefone válido.' using errcode = 'P0001';
+  end if;
+  if c.limite_mes is not null and (select count(*) from public.whatsapp_envios
+      where clinica_id = p_clinica and situacao <> 'erro' and created_at >= public.inicio_do_mes()) >= c.limite_mes then
+    raise exception 'O limite mensal de mensagens da empresa foi atingido.' using errcode = 'P0001', hint = 'limite';
+  end if;
+  insert into public.whatsapp_envios (clinica_id, agendamento_id, data, horario, automatico, usuario_nome)
+    values (p_clinica, a.id, a.data, a.horario, p_usuario is null, (select full_name from public.users where id = p_usuario))
+    on conflict (agendamento_id, data, horario) where situacao <> 'erro' do nothing returning id into novo;
+  if novo is null then
+    raise exception 'O lembrete deste horário já foi enviado.' using errcode = 'P0001';
+  end if;
+  return jsonb_build_object('id', novo, 'provedor', c.provedor, 'opcoes', c.opcoes, 'telefone', fone,
+    'paciente', split_part(trim(p.nome_completo), ' ', 1), 'data', to_char(a.data, 'DD/MM/YYYY'), 'horario', a.horario,
+    'empresa', (select nome from public.clinicas where id = p_clinica),
+    'cifrado', (select cifrado from public.integracao_segredos where config_id = c.id));
+end;
+$$ language plpgsql security definer set search_path = '';
+
+create or replace function public.whatsapp_concluir(p_envio uuid, p_ok boolean, p_mensagem text, p_erro text)
+returns void as $$
+declare
+  e public.whatsapp_envios;
+begin
+  update public.whatsapp_envios set situacao = case when p_ok then 'enviado' else 'erro' end, mensagem_id = left(p_mensagem, 200), erro = left(p_erro, 300)
+    where id = p_envio and situacao = 'enviando' returning * into e;
+  if e.id is not null and p_ok then
+    update public.agendamentos set lembrete_em = now() where id = e.agendamento_id;
+  end if;
+end;
+$$ language plpgsql security definer set search_path = '';
+
+-- Lembretes automáticos que já deviam ter saído hoje: a partir da hora escolhida e até as 20h. Desiste depois de 3 falhas.
+create or replace function public.whatsapp_pendentes()
+returns table (clinica uuid, agendamento uuid) as $$
+  select a.clinica_id, a.id
+  from public.integracao_configs c
+  join public.clinicas k on k.id = c.clinica_id and k.status = 'ativa'
+  join public.agendamentos a on a.clinica_id = c.clinica_id and a.status in ('agendado', 'confirmado')
+    and a.data = public.hoje() + case when c.opcoes ->> 'dias_antes' in ('1', '2', '3') then (c.opcoes ->> 'dias_antes')::int else 1 end
+  join public.pacientes p on p.id = a.paciente_id and not p.sem_lembrete_whatsapp
+  where c.servico = 'whatsapp' and c.ativo and c.opcoes ->> 'automatico' = 'true'
+    and to_char(now() at time zone 'America/Sao_Paulo', 'HH24:MI') between coalesce(c.opcoes ->> 'hora', '09:00') and '20:00'
+    and regexp_replace(coalesce(p.telefone, ''), '[^0-9]', '', 'g') ~ '[0-9]{10}'
+    and not exists (select 1 from public.assinaturas s where s.clinica_id = c.clinica_id and s.fim < public.hoje())
+    and not exists (select 1 from public.whatsapp_envios e where e.agendamento_id = a.id and e.data = a.data and e.horario = a.horario and e.situacao <> 'erro')
+    and (select count(*) from public.whatsapp_envios e where e.agendamento_id = a.id and e.data = a.data and e.horario = a.horario) < 3
+    and (c.limite_mes is null or (select count(*) from public.whatsapp_envios e
+      where e.clinica_id = c.clinica_id and e.situacao <> 'erro' and e.created_at >= public.inicio_do_mes()) < c.limite_mes)
+  order by a.data, a.horario limit 100;
+$$ language sql security definer stable set search_path = '';
+
+revoke execute on function public.ia_reservar(uuid, uuid, int) from public, anon, authenticated;
+revoke execute on function public.ia_concluir(uuid, boolean, int, int) from public, anon, authenticated;
+revoke execute on function public.whatsapp_reservar(uuid, uuid, uuid) from public, anon, authenticated;
+revoke execute on function public.whatsapp_concluir(uuid, boolean, text, text) from public, anon, authenticated;
+revoke execute on function public.whatsapp_pendentes() from public, anon, authenticated;
 
 -- Quem pode ser responsável por um chamado: só nome, sem expor a tabela users.
 create or replace function public.listar_atendentes()
@@ -3277,6 +3600,7 @@ begin
     ('integracoes', '''integracoes.manage''', '''integracoes.manage'''),
     ('integracao_endpoints', '''integracoes.manage''', '''integracoes.manage'''),
     ('integracao_logs', '''integracoes.manage''', '''integracoes.manage'''),
+    ('integracao_configs', '''integracoes.manage''', '''integracoes.manage'''),
     ('centros_custo', '''financeiro.view'', ''financeiro.manage'', ''financeiro.aprovar'', ''controladoria.view'', ''controladoria.manage''', '''controladoria.manage'''),
     ('plano_contas', '''financeiro.view'', ''financeiro.manage'', ''financeiro.aprovar'', ''controladoria.view'', ''controladoria.manage''', '''controladoria.manage'''),
     ('orcamentos', '''controladoria.view'', ''controladoria.manage''', '''controladoria.manage'''),
@@ -3376,6 +3700,18 @@ begin
   end loop;
 end $$;
 
+-- Consumo e envios: quem cuida das integrações só lê; quem grava é o servidor.
+alter table public.ia_uso enable row level security;
+drop policy if exists "ia_uso_select" on public.ia_uso;
+create policy "ia_uso_select" on public.ia_uso for select to authenticated
+  using ((select public.current_user_has_any('integracoes.manage')));
+alter table public.whatsapp_envios enable row level security;
+drop policy if exists "whatsapp_envios_select" on public.whatsapp_envios;
+create policy "whatsapp_envios_select" on public.whatsapp_envios for select to authenticated
+  using ((select public.current_user_has_any('integracoes.manage')));
+-- Sem nenhuma política permissiva: o navegador não lê nem grava chaves.
+alter table public.integracao_segredos enable row level security;
+
 -- Ninguém acessa pelo navegador, nem administrador.
 alter table public.google_conexoes enable row level security;
 drop policy if exists "google_conexoes_ninguem" on public.google_conexoes;
@@ -3401,6 +3737,15 @@ declare
   pac uuid;
   pasta text;
 begin
+  -- Via assinada de um documento: não se apaga nem se troca. O paciente a abre enquanto o documento estiver no portal.
+  if p_gravar and exists (select 1 from public.documentos_clinicos where assinado_caminho = p_nome) then
+    return false;
+  end if;
+  if not p_gravar and exists (select 1 from public.documentos_clinicos where assinado_caminho = p_nome and liberado_em is not null and cancelado_em is null
+      and clinica_id = public.clinica_atual() and paciente_id in (select public.current_user_paciente_ids()))
+      and public.current_user_has_permission('portal.prontuario.view') then
+    return true;
+  end if;
   if p_nome ~ '^pacientes/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/(foto|prontuario)/[^/]+$' then
     pac := split_part(p_nome, '/', 2)::uuid;
     pasta := split_part(p_nome, '/', 3);
@@ -3785,6 +4130,7 @@ begin
     new.cancelado_em := null;
     new.cancelado_por := null;
     new.cancelado_motivo := null;
+    new.assinado_caminho := null; new.assinado_em := null; new.assinado_por := null;
     new.paciente_nome := (select nome_completo from public.pacientes where id = new.paciente_id and clinica_id = new.clinica_id);
     new.emissor := jsonb_build_object('profissional', u.full_name, 'especialidade', u.especialidade, 'registro', coalesce(nullif(trim(u.registro_profissional), ''), nullif(trim(u.registro_conselho), '')),
       'empresa', coalesce(c.nome, c.razao_social), 'documento', c.documento, 'endereco', c.endereco, 'cidade', c.cidade, 'estado', c.estado, 'telefone', c.telefone);
@@ -3793,6 +4139,17 @@ begin
   -- Mostrar ou deixar de mostrar no portal não muda o documento.
   if old.cancelado_em is null and (to_jsonb(new) - 'liberado_em') = (to_jsonb(old) - 'liberado_em') then
     new.liberado_em := case when new.liberado_em is not null then now() end;
+    return new;
+  end if;
+  -- A via assinada entra uma vez só e não muda o texto emitido.
+  if old.cancelado_em is null and old.assinado_caminho is null and new.assinado_caminho is not null
+      and (to_jsonb(new) - array['assinado_caminho', 'assinado_em', 'assinado_por']) = (to_jsonb(old) - array['assinado_caminho', 'assinado_em', 'assinado_por']) then
+    if new.assinado_caminho !~ ('^pacientes/' || old.paciente_id || '/prontuario/[0-9a-f-]{36}\.pdf$')
+        or exists (select 1 from public.documentos_clinicos where assinado_caminho = new.assinado_caminho) then
+      raise exception 'Envie o PDF assinado deste documento.' using errcode = '23514';
+    end if;
+    new.assinado_em := now();
+    new.assinado_por := u.full_name;
     return new;
   end if;
   if old.cancelado_em is not null or (to_jsonb(new) - array['cancelado_em', 'cancelado_por', 'cancelado_motivo'])

@@ -54,10 +54,10 @@ Razão social, CNPJ e assinatura só o Super Admin altera. O administrador os v�
 1. **Horários:** em **Agenda & Consultas > Horários de Atendimento**, cadastre os dias e horas de cada profissional. Marque **Abrir no portal** só nos períodos que o paciente pode marcar sozinho. Folgas, férias e feriados entram em **Bloquear agenda** e não desmarcam o que já existe.
 2. **Conflito:** o banco recusa duas consultas do mesmo profissional no mesmo horário. **Encaixe** libera, e fica marcado na consulta. Consulta sem profissional não ocupa horário.
 3. **Portal:** o paciente com login marca, confirma, remarca e cancela. Mudanças só até 24 horas antes; no máximo 3 consultas em aberto marcadas por ele, com 2 horas de antecedência e até 60 dias à frente. Escolher o profissional dá a ele acesso ao prontuário. O valor vem de **Valor da consulta** no cadastro do paciente; vazio, não há cobrança automática.
-4. **Lembretes:** a recepção abre o WhatsApp com a mensagem pronta, na Fila de Atendimento. Quem envia é a pessoa; o sistema marca só que o lembrete foi aberto.
+4. **Lembretes:** na Fila de Atendimento, a recepção abre o WhatsApp com a mensagem pronta ou, com o serviço ativo na Central de Integração, usa **Enviar lembrete**. Também podem sair sozinhos.
 5. **Atendimento:** histórico, registro, dentes, documentos e conclusão em uma tela. O rascunho é salvo sozinho e o paciente não o vê.
 6. **Concluir:** só quem atendeu. Trava o registro, conclui a consulta e cria a cobrança, se houver valor e não houver pagamento, mensalidade ou pacote em vigor. Correção entra como **complemento**.
-7. **Documentos:** o paciente só vê no portal os que o profissional liberar. Não há assinatura digital: a via oficial é a impressa e assinada.
+7. **Documentos:** o paciente só vê no portal os que o profissional liberar. A via oficial é a impressa e assinada ou o PDF assinado digitalmente, anexado em **Anexar assinado**. O PDF anexado não pode ser trocado nem apagado.
 
 O endereço de e-mail identifica o paciente no portal. Mantenha **Confirm email** ligado em *Authentication > Providers > Email*, ou outra pessoa pode criar a conta com o e-mail dele.
 
@@ -92,15 +92,40 @@ Em **Usuários**, o administrador da empresa redefine a senha da equipe; o Super
 supabase functions deploy redefinir-senha --project-ref SEU_PROJETO
 ```
 
-## Geração de relatórios com IA (opcional)
+## Central de Integração (IA, WhatsApp e assinatura)
 
-Sem a chave configurada, o recurso fica desligado e nenhum dado sai do Supabase.
+Cada empresa escolhe os provedores, guarda as chaves e define os limites em **Segurança & Acessos > Central de Integração** (permissão **Gerenciar Integrações**). O contrato e a conta com o provedor são da empresa.
 
-> Os termos da API do Gemini vedam o uso em prática clínica. Valide com o jurídico ou troque o fornecedor em `functions/gerar-relatorio/provedor.ts`.
+Publique uma única vez, sem desligar a verificação de JWT:
 
 ```sh
-supabase functions deploy gerar-relatorio --project-ref SEU_PROJETO
-supabase secrets set GEMINI_API_KEY=... --project-ref SEU_PROJETO
+supabase secrets set INTEGRACOES_CHAVE="$(openssl rand -base64 32)" INTEGRACOES_AGENDADOR="$(openssl rand -hex 32)" --project-ref SEU_PROJETO
+supabase functions deploy integracoes gerar-relatorio whatsapp --project-ref SEU_PROJETO
+```
+
+`INTEGRACOES_CHAVE` cifra as chaves de todas as empresas. Se for trocada ou perdida, todas precisam cadastrar as chaves de novo. Guarde uma cópia fora do Supabase.
+
+- **Chaves:** ficam cifradas em `integracao_segredos`, que o navegador não lê. A tela mostra só os 4 últimos caracteres. Trocar o provedor ou o endereço apaga a chave.
+- **IA:** Anthropic, OpenAI, Gemini ou outro compatível com o formato da OpenAI. O limite mensal é da empresa e, se quiser, de cada usuário. Cada pedido separa antes o máximo que pode gastar (texto enviado + tamanho máximo da resposta), por isso pode ser recusado um pouco antes de chegar ao limite; depois vale o gasto informado pelo provedor. Pedido sem retorno continua contando pelo máximo.
+- **WhatsApp:** Meta, Twilio, 360dialog ou Z-API. O modelo aprovado precisa ter 4 variáveis, na ordem mostrada na tela. Não há recebimento de respostas.
+- **Assinatura:** o profissional assina o PDF fora do sistema e anexa em **Documentos**. O sistema não confere a assinatura. Os provedores já podem ser cadastrados, mas o envio por dentro do sistema ainda não existe.
+- **Uso dos dados:** ativar exige confirmar, em nome da empresa, que o contrato permite dados de saúde. Nome e data ficam gravados. Os termos da API do Gemini vedam o uso em prática clínica.
+
+### Lembretes automáticos
+
+O banco chama a função de hora em hora; ela envia o que cada empresa programou. Ative as extensões `pg_cron` e `pg_net` e guarde os dois valores no Vault, para não ficarem à vista no agendamento:
+
+```sql
+select vault.create_secret('VALOR_DE_INTEGRACOES_AGENDADOR', 'integracoes_agendador');
+select vault.create_secret('CHAVE_ANON_DO_PROJETO', 'integracoes_anon');
+select cron.schedule('lembretes-whatsapp', '5 * * * *', $$
+  select net.http_post(
+    url := 'https://SEU_PROJETO.supabase.co/functions/v1/whatsapp',
+    headers := jsonb_build_object('Content-Type', 'application/json',
+      'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'integracoes_anon'),
+      'x-agendador', (select decrypted_secret from vault.decrypted_secrets where name = 'integracoes_agendador')),
+    body := '{"acao":"automatico"}'::jsonb, timeout_milliseconds := 120000);
+$$);
 ```
 
 ## Clinic Mail (opcional)

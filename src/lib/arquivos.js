@@ -19,6 +19,11 @@ export const REGRAS = {
   },
 };
 
+/** Via assinada de um documento: fica na pasta do prontuário e só aceita PDF. */
+export function validarAssinado(file) {
+  if (file?.type !== 'application/pdf') throw new Error('Envie o arquivo PDF que você assinou.');
+}
+
 export function validarArquivo(file, tipo) {
   const regra = REGRAS[tipo];
   if (!regra) throw new Error('Tipo de arquivo desconhecido.');
