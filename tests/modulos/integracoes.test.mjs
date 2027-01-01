@@ -86,6 +86,20 @@ describe('teste de conexão', () => {
   });
 });
 
+describe('transcrição na Central', () => {
+  test('lista só os modelos que transcrevem arquivo, no endereço do provedor', async () => {
+    const r = await chamar(central, { acao: 'modelos', servico: 'transcricao' }, { rotas: {
+      'integracao_configs?select': config('transcricao', 'groq', { modelo: 'whisper-large-v3' }), 'integracao_segredos?select': await cofre('transcricao'),
+      'https://api.groq.com/openai/v1/models': () => json({ data: [{ id: 'llama' }, { id: 'whisper-large-v3' }, { id: 'gpt-transcribe' }, { id: 'gpt-live-transcribe' }] }),
+    } });
+    assert.deepEqual(r.corpo.modelos, ['gpt-transcribe', 'whisper-large-v3']);
+    assert.equal(r.gravado('integracao_configs', 'PATCH')[0].teste_ok, true);
+  });
+  test('sem modelo escolhido, o cartão avisa', () => {
+    assert.equal(situacaoDe('transcricao', { chave_final: 'x', opcoes: {} }).texto, 'Falta o modelo');
+  });
+});
+
 describe('lembrete pelo WhatsApp', () => {
   const conta = `AC${'0'.repeat(32)}`;
   const PROVEDORES = {

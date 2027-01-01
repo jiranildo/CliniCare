@@ -30,10 +30,12 @@ export function ConsumoIntegracoes({ configs }) {
   const { data: c, isLoading } = useQuery({ queryKey: ['IntegracaoConfig', 'consumo'], queryFn: () => base44.integracoes.consumo() });
   const de = (servico) => configs.find((x) => x.servico === servico);
   const limitePessoa = de('ia')?.limite_usuario_mes;
+  const minutos = (segundos) => Math.ceil((segundos || 0) / 60);
   return (
     <>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Limite rotulo="Tokens de IA neste mês" usado={c?.ia || 0} limite={de('ia')?.limite_mes} extra={`${n(c?.pedidos)} pedidos. Ao chegar ao limite, novos pedidos são recusados até o mês seguinte.`} />
+        <Limite rotulo="Minutos transcritos neste mês" usado={minutos(c?.transcricao)} limite={de('transcricao')?.limite_mes} extra="Conta o tempo gravado e enviado ao provedor." />
         <Limite rotulo="Mensagens de WhatsApp neste mês" usado={c?.whatsapp || 0} limite={de('whatsapp')?.limite_mes} extra={`${n(c?.whatsapp_erros)} não enviadas.`} />
       </div>
       <Painel titulo="Tokens por usuário, neste mês">
@@ -49,6 +51,13 @@ export function ConsumoIntegracoes({ configs }) {
           { titulo: 'Provedor', valor: (m) => provedorDe('ia', m.provedor).nome },
           { titulo: 'Enviados', valor: (m) => n(m.entrada), direita: true }, { titulo: 'Recebidos', valor: (m) => n(m.saida), direita: true },
           { titulo: 'Total', valor: (m) => n(m.tokens), direita: true },
+        ]} />
+      </Painel>
+      <Painel titulo="Transcrição por usuário, neste mês">
+        <Tabela linhas={c?.transcricao_usuarios || []} carregando={isLoading} vazio="Nenhuma sessão transcrita neste mês." colunas={[
+          { titulo: 'Usuário', valor: (u) => <span className="font-semibold text-slate-800">{u.nome}</span> },
+          { titulo: 'Sessões', valor: (u) => n(u.sessoes), direita: true },
+          { titulo: 'Minutos', valor: (u) => usoDoLimite(minutos(u.segundos), de('transcricao')?.limite_usuario_mes).texto.replace(' usados, sem limite', ''), direita: true },
         ]} />
       </Painel>
       <Painel titulo="Últimos lembretes de WhatsApp">

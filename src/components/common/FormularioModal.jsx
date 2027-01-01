@@ -49,7 +49,7 @@ function Campo({ campo, valor, mudar, referencias }) {
       </select>
     );
   } else if (campo.tipo === 'texto-longo') {
-    controle = <textarea {...comum} rows={4} maxLength={campo.maximo} />;
+    controle = <textarea {...comum} rows={campo.linhas || 4} maxLength={campo.maximo} />;
   } else {
     const tipo = { numero: 'number', data: 'date', hora: 'time', email: 'email', url: 'url', senha: 'password' }[campo.tipo] || 'text';
     const limites = campo.tipo === 'numero'

@@ -100,13 +100,14 @@ Publique uma única vez, sem desligar a verificação de JWT:
 
 ```sh
 supabase secrets set INTEGRACOES_CHAVE="$(openssl rand -base64 32)" INTEGRACOES_AGENDADOR="$(openssl rand -hex 32)" --project-ref SEU_PROJETO
-supabase functions deploy integracoes gerar-relatorio whatsapp --project-ref SEU_PROJETO
+supabase functions deploy integracoes gerar-relatorio transcrever whatsapp --project-ref SEU_PROJETO
 ```
 
 `INTEGRACOES_CHAVE` cifra as chaves de todas as empresas. Se for trocada ou perdida, todas precisam cadastrar as chaves de novo. Guarde uma cópia fora do Supabase.
 
 - **Chaves:** ficam cifradas em `integracao_segredos`, que o navegador não lê. A tela mostra só os 4 últimos caracteres. Trocar o provedor ou o endereço apaga a chave.
 - **IA:** Anthropic, OpenAI, Gemini ou outro compatível com o formato da OpenAI. O limite mensal é da empresa e, se quiser, de cada usuário. Cada pedido separa antes o máximo que pode gastar (texto enviado + tamanho máximo da resposta), por isso pode ser recusado um pouco antes de chegar ao limite; depois vale o gasto informado pelo provedor. Pedido sem retorno continua contando pelo máximo.
+- **Transcrição da sessão:** OpenAI, Groq ou outro compatível com `/audio/transcriptions` da OpenAI. O limite é em minutos. O navegador envia trechos de 5 minutos, um por vez; o áudio passa pela memória da função `transcrever` e não é guardado. Sem autorização registrada em `sessao_gravacoes` (vale 12 horas), nada é transcrito. Só quem gravou lê a transcrição, que é apagada ao concluir o atendimento ou se o paciente retirar a autorização. O aviso de gravação e uso de IA fica em `evolucoes.apoio_ia`, escrito pelo banco.
 - **WhatsApp:** Meta, Twilio, 360dialog ou Z-API. O modelo aprovado precisa ter 4 variáveis, na ordem mostrada na tela. Não há recebimento de respostas.
 - **Assinatura:** o profissional assina o PDF fora do sistema e anexa em **Documentos**. O sistema não confere a assinatura. Os provedores já podem ser cadastrados, mas o envio por dentro do sistema ainda não existe.
 - **Uso dos dados:** ativar exige confirmar, em nome da empresa, que o contrato permite dados de saúde. Nome e data ficam gravados. Os termos da API do Gemini vedam o uso em prática clínica.
