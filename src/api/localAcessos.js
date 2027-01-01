@@ -3,7 +3,9 @@
  * Espelha as regras de supabase/schema.sql (paciente_acessos); no Supabase quem
  * garante a restrição é a RLS, não este arquivo.
  */
+import { hojeISO } from '../lib/datas.js';
 import { podeDefinirEquipe } from '../lib/modulos/equipe-paciente.js';
+import { repetidos } from '../lib/modulos/importar-pacientes.js';
 
 const COLUNA_PACIENTE = {
   pacientes: 'id',
@@ -108,6 +110,21 @@ export function definirEquipe(db, pacienteId, atende, compartilha, ator) {
     })),
   ];
   paciente.atendimento_livre = !atende.length;
+}
+
+/** Espelha importar_pacientes de schema.sql. */
+export function importarPacientes(db, { p_pacientes, p_profissional }, ator) {
+  if (!tem(ator, 'pacientes.manage') || !tem(ator, 'pacientes.view_all')) throw new Error('Só a recepção e o administrador importam pacientes.');
+  const pular = repetidos(p_pacientes, db.pacientes);
+  const agora = new Date().toISOString();
+  const novos = p_pacientes.filter((_, i) => !pular.includes(i + 1)).map((p, i) => ({
+    ...p, id: `pac-${Date.now().toString(36)}-${i}`, status: 'ativo', valor_sessao: p.valor_sessao ?? 0, tipo_pagamento: p.convenio ? 'convenio' : 'particular',
+    responsavel_financeiro_tipo: p.nome_responsavel_legal ? 'responsavel_legal' : 'proprio_paciente', eh_proprio_responsavel_financeiro: !p.nome_responsavel_legal,
+    acesso_plataforma_ativo: false, atendimento_livre: !p_profissional, criado_por: ator.id, created_at: agora, created_date: hojeISO(), updated_at: agora,
+  }));
+  db.pacientes.unshift(...novos);
+  if (p_profissional) novos.forEach((p) => db.paciente_acessos.push(novoAcesso(p.id, p_profissional, 'atendimento', ator.id)));
+  return { criados: novos.length, repetidos: pular };
 }
 
 /** Agendar com um profissional libera o paciente para ele; cadastrar libera para quem cadastrou. */

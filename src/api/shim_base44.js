@@ -12,10 +12,10 @@ import {
   makeId,
   nowISO,
 } from './localStore';
-import { BUCKET, caminhoNoBucket, linkDireto, montarCaminho, validarArquivo } from '@/lib/arquivos';
+import { BUCKET, caminhoNoBucket, linkDireto, montarCaminho, tipoDoArquivo, validarArquivo } from '@/lib/arquivos';
 import { combina, numeroDigitado, padroes } from '@/lib/busca-global';
 import { criarMascara } from '@/lib/ia-privacidade';
-import { definirEquipe, filtrarPorAcesso, validarAcesso, vincularAtendimento } from './localAcessos';
+import { definirEquipe, filtrarPorAcesso, importarPacientes, validarAcesso, vincularAtendimento } from './localAcessos';
 import { chamarDaFila, mudarFila, painelDeChamadas, registrarChegada, sincronizarFila } from './localFila';
 import { agendarPeloPortal, cancelarPeloPortal, concluirAtendimento, confirmarPeloPortal, filtrarPortal, livresDaAgenda, profissionaisDoPortal } from './localJornada';
 import { cancelarRecibo, cancelarRepasse, emitirRecibo, fecharRepasse, marcarReceita } from './localFinancas';
@@ -937,7 +937,7 @@ export const base44 = {
       validarArquivo(file, tipo);
       if (shouldUseLocal()) return URL.createObjectURL(file);
       const caminho = montarCaminho(pacienteId, tipo, file);
-      const { error } = await supabase.storage.from(BUCKET).upload(caminho, file, { contentType: file.type });
+      const { error } = await supabase.storage.from(BUCKET).upload(caminho, file, { contentType: tipoDoArquivo(file) });
       if (error) throw error;
       return caminho;
     },
@@ -997,6 +997,9 @@ export const base44 = {
       if (error) throw error;
       return data || [];
     },
+    /** Cadastra em lote a lista já conferida (ver importar-pacientes.js). Devolve { criados, repetidos: posições a partir de 1 }. */
+    importarPacientes: (pacientes, profissional) =>
+      naRegra(importarPacientes, 'importar_pacientes', { p_pacientes: pacientes, p_profissional: profissional || null }),
     /** Quem atende e com quem é compartilhado. Ninguém atendendo = qualquer profissional pode atender. */
     definirEquipe: async (pacienteId, atende, compartilha) => {
       if (!shouldUseLocal()) return chamar('definir_equipe_do_paciente', { p_paciente: pacienteId, p_atende: atende, p_compartilha: compartilha });

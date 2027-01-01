@@ -129,6 +129,12 @@ export function aplicarRegras(db, tabela, r, antes, ator, agora = new Date().toI
   regrasDaJornada(db, tabela, r, antes, ator);
   regrasDoPagamento(db, tabela, r, antes);
   if (tabela === 'integracao_configs') regrasDaConfig(r, antes);
+  if (tabela === 'paciente_arquivos' && !antes && /^(audio|video)\//i.test(r.tipo || '') && !r.autorizado_por?.trim()) {
+    throw new Error('Informe quem autorizou guardar o som ou o vídeo.');
+  }
+  if (tabela === 'paciente_arquivos' && !antes && r.evolucao_id && db.evolucoes?.find((e) => e.id === r.evolucao_id)?.concluido_em) {
+    throw new Error('O atendimento já foi concluído. Guarde o anexo na aba Anexos do prontuário.');
+  }
   if (tabela === 'agendamentos' && (r.paciente_id !== antes?.paciente_id || r.paciente_nome !== antes?.paciente_nome)) {
     r.paciente_nome = nomeDoPaciente((db.pacientes || []).find((p) => p.id === r.paciente_id)) || r.paciente_nome;
   }
@@ -243,6 +249,10 @@ export function aoExcluir(db, tabela, id) {
   aoExcluirDaJornada(db, tabela, id);
   aoExcluirPagamento(db, tabela, id);
   if (tabela === 'documentos_clinicos') throw new Error('Documento emitido não é excluído: cancele-o.');
+  if (tabela === 'paciente_arquivos') {
+    const anexo = db.paciente_arquivos?.find((a) => a.id === id);
+    if (anexo?.evolucao_id && db.evolucoes?.find((e) => e.id === anexo.evolucao_id)?.concluido_em) throw new Error('Este anexo é de um atendimento concluído e não pode ser removido.');
+  }
   if (tabela === 'tipos_modelo' && db.modelos_clinicos.some((m) => m.tipo_id === id)) throw new Error('Este tipo tem modelos. Desative-o em vez de excluir.');
   if (tabela === 'odontograma_registros') throw new Error('Registro do mapa dos dentes não é excluído: anule-o.');
   if (tabela === 'especialidades' && ['users', 'modelos_clinicos', 'contratos_modelo'].some((t) => (db[t] || []).some((r) => r.especialidades?.includes(id)))) {

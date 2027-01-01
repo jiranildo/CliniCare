@@ -9,6 +9,7 @@ import { Abas, Painel } from '@/components/common/Blocos';
 import { CLASSE_CAMPO } from '@/components/common/FormularioModal';
 import { FichaEspecialidade } from '@/components/especialidades/FichaEspecialidade';
 import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
+import { Anexos } from '@/components/prontuarios/Anexos';
 import ProntuarioDentesTab from '@/components/prontuarios/ProntuarioDentesTab';
 import ProntuarioDocumentosTab from '@/components/prontuarios/ProntuarioDocumentosTab';
 import { Button } from '@/components/ui/button';
@@ -169,7 +170,7 @@ export function RegistroAtendimento({ paciente, agendamento, evolucao, evolucoes
     await aoConcluir(registro);
   };
 
-  const abas = { registro: 'Registro', ...(comDentes && { dentes: 'Mapa dos dentes' }), documentos: 'Documentos' };
+  const abas = { registro: 'Registro', ...(comDentes && { dentes: 'Mapa dos dentes' }), documentos: 'Documentos', anexos: 'Anexos' };
   const situacao = salvo.erro || (salvo.salvando ? 'Salvando...' : pendente() ? 'Alterações ainda não salvas' : salvo.em ? `Salvo às ${salvo.em.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : id ? 'Salvo' : 'Rascunho novo');
 
   return (
@@ -224,6 +225,7 @@ export function RegistroAtendimento({ paciente, agendamento, evolucao, evolucoes
         )}
       </div>
       {aba === 'dentes' && <ProntuarioDentesTab paciente={paciente} evolucoes={evolucoes} />}
+      {aba === 'anexos' && <Anexos paciente={paciente} evolucaoId={id} />}
       {aba === 'documentos' && <ProntuarioDocumentosTab paciente={paciente} evolucao={{ ...formData, id }} />}
 
       <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-white border border-slate-200 rounded-2xl px-4 py-2 sm:px-5 sm:py-3">

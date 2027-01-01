@@ -14,7 +14,7 @@ const MOTIVOS = {
 };
 
 /** `enviar({ audio, segundos })` precisa falhar com uma mensagem que possa ser mostrada. */
-export function criarGravador({ enviar, trecho = TRECHO, midia = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true } }), Gravador = globalThis.MediaRecorder }) {
+export function criarGravador({ enviar, trecho = TRECHO, midia = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true } }), Gravador = globalThis.MediaRecorder, taxa = 32000 }) {
   let estado = { gravando: false, segundos: 0, pendentes: 0, erro: '', aviso: '' };
   const ouvintes = new Set();
   const fila = [];
@@ -43,7 +43,7 @@ export function criarGravador({ enviar, trecho = TRECHO, midia = () => navigator
 
   function abrirTrecho() {
     const tipo = FORMATOS.find((f) => Gravador.isTypeSupported(f));
-    const g = new Gravador(fluxo, { mimeType: tipo, audioBitsPerSecond: 32000 });
+    const g = new Gravador(fluxo, { mimeType: tipo, audioBitsPerSecond: taxa });
     const comeco = Date.now();
     const partes = [];
     g.ondataavailable = (e) => { if (e.data?.size) partes.push(e.data); };

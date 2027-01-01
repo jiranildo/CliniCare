@@ -4,14 +4,16 @@ import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Users, Plus } from "lucide-react";
+import { FileSpreadsheet, Users, Plus } from "lucide-react";
 import { toast } from "@/components/ui/use-toast";
 import ViewHeader from "@/components/common/ViewHeader";
 import PacienteModal from "@/components/pacientes/PacienteModal";
 import PacienteCard from "@/components/pacientes/PacienteCard";
 import PacienteLista from "@/components/pacientes/PacienteLista";
+import ImportarPacientes from "@/components/pacientes/ImportarPacientes";
 import { useEstadoDaUrl } from '@/lib/use-busca-da-url';
 import { nomeContem } from '@/lib/modulos/nome-paciente';
+import { usePode } from '@/lib/modulos/use-dados';
 
 export default function Pacientes() {
   const [showModal, setShowModal] = useState(false);
@@ -19,6 +21,8 @@ export default function Pacientes() {
   const [searchTerm, setSearchTerm] = useEstadoDaUrl('busca');
   const [visualizacao, setVisualizacao] = useViewPreference('pacientes-view-mode', 'cards'); // 'cards' ou 'lista'
   const queryClient = useQueryClient();
+  const pode = usePode();
+  const [importando, setImportando] = useState(false);
 
   const { data: pacientes = [], isLoading } = useQuery({
     queryKey: ['pacientes'],
@@ -65,13 +69,21 @@ export default function Pacientes() {
           </h1>
           <p className="text-slate-500 mt-1">Gerencie o cadastro de pacientes</p>
         </div>
-        <Button
-          onClick={() => setShowModal(true)}
-          className="bg-gradient-to-r from-cyan-500 to-teal-500 hover:from-cyan-600 hover:to-teal-600 shadow-lg"
-        >
-          <Plus className="w-4 h-4 mr-2" />
-          Novo Paciente
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {pode('pacientes.manage') && pode('pacientes.view_all') && (
+            <Button variant="outline" onClick={() => setImportando(true)}>
+              <FileSpreadsheet className="w-4 h-4 mr-2" />
+              Importar planilha
+            </Button>
+          )}
+          <Button
+            onClick={() => setShowModal(true)}
+            className="bg-gradient-to-r from-cyan-500 to-teal-500 hover:from-cyan-600 hover:to-teal-600 shadow-lg"
+          >
+            <Plus className="w-4 h-4 mr-2" />
+            Novo Paciente
+          </Button>
+        </div>
       </div>
 
       <ViewHeader
@@ -131,6 +143,7 @@ export default function Pacientes() {
         </>
       )}
 
+      {importando && <ImportarPacientes pacientes={pacientes} aoFechar={() => setImportando(false)} />}
       {showModal && (
         <PacienteModal
           paciente={editingPaciente}
