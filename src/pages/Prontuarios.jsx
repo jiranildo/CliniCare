@@ -19,6 +19,7 @@ import { usaMapaDosDentes } from "@/lib/modulos/odontograma";
 import { useLista } from "@/lib/modulos/use-dados";
 import { cn } from "@/lib/utils";
 import { paraData } from '@/lib/datas';
+import { inicialDoPaciente, nomeContem, nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 export default function Prontuarios() {
   const [searchTerm, setSearchTerm] = useState('');
@@ -69,7 +70,7 @@ export default function Prontuarios() {
   }, [pacientes, search, key]);
 
   const pacientesFiltrados = pacientes.filter(p =>
-    p.nome_completo?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    nomeContem(p, searchTerm) ||
     p.cpf?.includes(searchTerm)
   );
 
@@ -137,7 +138,7 @@ export default function Prontuarios() {
                         {paciente.foto_url ? (
                           <ArquivoImagem
                             caminho={paciente.foto_url}
-                            alt={paciente.nome_completo}
+                            alt={nomeDoPaciente(paciente)}
                             className="w-10 h-10 rounded-full object-cover border border-white shadow-sm flex-shrink-0"
                           />
                         ) : (
@@ -145,12 +146,12 @@ export default function Prontuarios() {
                             ? 'bg-white text-cyan-600'
                             : 'bg-gradient-to-br from-cyan-500 to-teal-500 text-white'
                             }`}>
-                            {paciente.nome_completo?.charAt(0).toUpperCase()}
+                            {inicialDoPaciente(paciente)}
                           </div>
                         )}
                         <div className="flex-1 min-w-0">
                           <p className="font-semibold truncate text-sm">
-                            {paciente.nome_completo}
+                            {nomeDoPaciente(paciente)}
                           </p>
                           {paciente.cpf && (
                             <p className={`text-xs truncate ${pacienteSelecionado?.id === paciente.id
@@ -193,17 +194,17 @@ export default function Prontuarios() {
                     {pacienteSelecionado.foto_url ? (
                       <ArquivoImagem
                         caminho={pacienteSelecionado.foto_url}
-                        alt={pacienteSelecionado.nome_completo}
+                        alt={nomeDoPaciente(pacienteSelecionado)}
                         className="w-16 h-16 rounded-full object-cover border-4 border-white shadow-lg"
                       />
                     ) : (
                       <div className="w-16 h-16 rounded-full bg-gradient-to-br from-cyan-500 to-teal-500 flex items-center justify-center text-white font-bold text-2xl shadow-lg">
-                        {pacienteSelecionado.nome_completo?.charAt(0).toUpperCase()}
+                        {inicialDoPaciente(pacienteSelecionado)}
                       </div>
                     )}
                     <div className="flex-1">
                       <h2 className="text-2xl font-bold text-slate-800 mb-1">
-                        {pacienteSelecionado.nome_completo}
+                        {nomeDoPaciente(pacienteSelecionado)}
                       </h2>
                       <div className="flex flex-wrap gap-3 text-sm text-slate-600">
                         {pacienteSelecionado.cpf && (

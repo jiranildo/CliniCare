@@ -22,6 +22,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Info } from "lucide-react";
 import { addMonths, addDays, format } from "date-fns";
 import { hojeISO, paraData, paraISO } from '@/lib/datas';
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 export default function ContratoPacoteModal({ pacotes, pacientes, onClose }) {
   const queryClient = useQueryClient();
@@ -154,7 +155,7 @@ export default function ContratoPacoteModal({ pacotes, pacientes, onClose }) {
                 <SelectContent>
                   {pacientes.map(p => (
                     <SelectItem key={p.id} value={p.id}>
-                      {p.nome_completo}
+                      {nomeDoPaciente(p)}
                     </SelectItem>
                   ))}
                 </SelectContent>

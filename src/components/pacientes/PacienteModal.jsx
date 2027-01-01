@@ -58,6 +58,7 @@ export default function PacienteModal({ paciente, onClose }) {
   const [activeTab, setActiveTab] = useState('dados-gerais');
   const [formData, setFormData] = useState(paciente || {
     nome_completo: '',
+    nome_social: '',
     cpf: '',
     data_nascimento: '',
     telefone: '',
@@ -332,6 +333,16 @@ export default function PacienteModal({ paciente, onClose }) {
                     onChange={(e) => setFormData({ ...formData, nome_completo: e.target.value })}
                     required
                   />
+                </div>
+
+                <div className="space-y-2 md:col-span-2">
+                  <Label htmlFor="nome-social">Nome social</Label>
+                  <Input
+                    id="nome-social"
+                    value={formData.nome_social || ''}
+                    onChange={(e) => setFormData({ ...formData, nome_social: e.target.value })}
+                  />
+                  <p className="text-xs text-slate-500">Se preenchido, é por ele que a pessoa é chamada na agenda, na fila, no painel da TV e nas mensagens. Recibo, nota fiscal e contrato usam o nome completo.</p>
                 </div>
 
                 {(!paciente || acessosCarregados) && (

@@ -5,6 +5,7 @@
 import { format } from 'date-fns';
 import { hojeISO, paraISO } from '../lib/datas.js';
 import { naFila } from '../lib/modulos/fila.js';
+import { nomeDoPaciente } from '../lib/modulos/nome-paciente.js';
 import { vincularAtendimento } from './localAcessos.js';
 
 const novoId = (prefixo) => `${prefixo}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -58,7 +59,7 @@ export function registrarChegada(db, { p_agendamento, p_paciente, p_profissional
     if (db.fila_atendimento.some((f) => f.paciente_id === p_paciente && naFila(f) && deHoje(f))) throw new Error('Este paciente já está na fila de hoje.');
     const conhecido = db.agendamentos.some((x) => x.paciente_id === p_paciente);
     a = {
-      id: novoId('age'), paciente_id: p_paciente, paciente_nome: db.pacientes.find((p) => p.id === p_paciente).nome_completo,
+      id: novoId('age'), paciente_id: p_paciente, paciente_nome: nomeDoPaciente(db.pacientes.find((p) => p.id === p_paciente)),
       profissional_id: p_profissional, profissional_nome: nomeDe(db, p_profissional), data: hojeISO(), horario: format(new Date(), 'HH:mm'),
       duracao: 50, tipo_consulta: conhecido ? 'retorno' : 'primeira_vez', status: 'confirmado', valor: 0, observacoes: 'Chegou sem agendamento.', encaixe: true,
     };

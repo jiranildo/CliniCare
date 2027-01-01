@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { FichaEspecialidade } from '@/components/especialidades/FichaEspecialidade';
 import { hojeISO } from '@/lib/datas';
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 export default function ProntuarioModal({ prontuario, pacientes, agendamentos, pacienteId, onClose }) {
   const queryClient = useQueryClient();
@@ -109,7 +110,7 @@ export default function ProntuarioModal({ prontuario, pacientes, agendamentos, p
     setFormData({
       ...formData,
       paciente_id: pacienteId,
-      paciente_nome: paciente?.nome_completo || ''
+      paciente_nome: nomeDoPaciente(paciente) || ''
     });
   };
 
@@ -179,7 +180,7 @@ export default function ProntuarioModal({ prontuario, pacientes, agendamentos, p
                 <SelectContent>
                   {pacientes.map(p => (
                     <SelectItem key={p.id} value={p.id}>
-                      {p.nome_completo}
+                      {nomeDoPaciente(p)}
                     </SelectItem>
                   ))}
                 </SelectContent>

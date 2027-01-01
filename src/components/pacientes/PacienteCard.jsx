@@ -8,6 +8,7 @@ import { Phone, Mail, MapPin, Edit, Trash2, Calendar, Package, CheckCircle2, Ale
 import { format, startOfMonth, endOfMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { paraData, vencida } from '@/lib/datas';
+import { inicialDoPaciente, nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 const statusColors = {
   ativo: "bg-green-100 text-green-700 border-green-200",
@@ -70,17 +71,17 @@ export default function PacienteCard({ paciente, onEdit, onDelete }) {
             {paciente.foto_url ? (
               <ArquivoImagem 
                 caminho={paciente.foto_url}
-                alt={paciente.nome_completo}
+                alt={nomeDoPaciente(paciente)}
                 className="w-14 h-14 rounded-full object-cover shadow-lg border-2 border-white"
               />
             ) : (
               <div className="w-14 h-14 rounded-full bg-gradient-to-br from-cyan-500 to-teal-500 flex items-center justify-center text-white font-bold text-xl shadow-lg">
-                {paciente.nome_completo?.charAt(0).toUpperCase()}
+                {inicialDoPaciente(paciente)}
               </div>
             )}
             <div>
               <h3 className="font-bold text-slate-800 text-lg">
-                {paciente.nome_completo}
+                {nomeDoPaciente(paciente)}
               </h3>
               {paciente.cpf && (
                 <p className="text-sm text-slate-500">

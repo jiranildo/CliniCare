@@ -26,6 +26,7 @@ import {
 import { format, parseISO, isFuture, isToday } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { paraData, vencida } from '@/lib/datas';
+import { inicialDoPaciente, nomeContem, nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 export default function AreaPaciente() {
   const [user, setUser] = useState(null);
@@ -123,7 +124,7 @@ export default function AreaPaciente() {
   // Se é admin e não selecionou paciente, mostrar lista de seleção
   if (isAdmin && !paciente) {
     const pacientesFiltrados = todosOsPacientes.filter(p =>
-      p.nome_completo?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      nomeContem(p, searchTerm) ||
       p.cpf?.includes(searchTerm) ||
       p.email?.toLowerCase().includes(searchTerm.toLowerCase())
     );
@@ -168,18 +169,18 @@ export default function AreaPaciente() {
                       {p.foto_url ? (
                         <ArquivoImagem
                           caminho={p.foto_url}
-                          alt={p.nome_completo}
+                          alt={nomeDoPaciente(p)}
                           className="w-16 h-16 rounded-full object-cover border-2 border-white shadow-md"
                         />
                       ) : (
                         <div className="w-16 h-16 rounded-full bg-gradient-to-br from-cyan-500 to-teal-500 flex items-center justify-center text-white font-bold text-xl shadow-md">
-                          {p.nome_completo?.charAt(0).toUpperCase()}
+                          {inicialDoPaciente(p)}
                         </div>
                       )}
 
                       <div className="flex-1">
                         <h3 className="font-bold text-slate-800 group-hover:text-cyan-600 transition-colors">
-                          {p.nome_completo}
+                          {nomeDoPaciente(p)}
                         </h3>
                         {p.cpf && (
                           <p className="text-sm text-slate-500">CPF: {p.cpf}</p>
@@ -259,7 +260,7 @@ export default function AreaPaciente() {
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <h1 className="text-3xl font-bold text-slate-800">
-              Olá, {paciente.nome_completo?.split(' ')[0]}! 👋
+              Olá, {nomeDoPaciente(paciente).split(' ')[0]}! 👋
             </h1>
             <p className="text-slate-500 mt-1">
               {isAdmin ? '🔐 Modo Admin - Visualizando como paciente' : 'Bem-vindo à sua área do paciente'}
@@ -304,12 +305,12 @@ export default function AreaPaciente() {
               {paciente.foto_url ? (
                 <ArquivoImagem
                   caminho={paciente.foto_url}
-                  alt={paciente.nome_completo}
+                  alt={nomeDoPaciente(paciente)}
                   className="w-24 h-24 rounded-full object-cover border-4 border-white shadow-lg"
                 />
               ) : (
                 <div className="w-24 h-24 rounded-full bg-gradient-to-br from-cyan-500 to-teal-500 flex items-center justify-center text-white font-bold text-3xl shadow-lg">
-                  {paciente.nome_completo?.charAt(0).toUpperCase()}
+                  {inicialDoPaciente(paciente)}
                 </div>
               )}
 
@@ -318,7 +319,7 @@ export default function AreaPaciente() {
                   <div className="flex items-center gap-2 text-slate-600">
                     <User className="w-4 h-4 text-cyan-600" />
                     <span className="font-semibold">Nome:</span>
-                    <span>{paciente.nome_completo}</span>
+                    <span>{nomeDoPaciente(paciente)}</span>
                   </div>
                   {paciente.cpf && (
                     <div className="flex items-center gap-2 text-slate-600">

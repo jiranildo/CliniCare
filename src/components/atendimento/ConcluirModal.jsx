@@ -4,6 +4,7 @@ import { CLASSE_CAMPO } from '@/components/common/FormularioModal';
 import { Modal } from '@/components/common/Modal';
 import { Button } from '@/components/ui/button';
 import { hojeISO } from '@/lib/datas';
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 const reais = (v) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -29,7 +30,7 @@ export function ConcluirModal({ paciente, agendamento, profissional, podeAgendar
       <form onSubmit={concluir} className="w-full max-w-xl max-h-[90vh] flex flex-col bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
         <h2 className="px-6 py-4 border-b border-slate-100 bg-slate-50/70 text-lg font-black text-[#1B365D]">Concluir atendimento</h2>
         <div className="p-6 overflow-y-auto rolagem-suave space-y-4 text-sm text-slate-700">
-          <p>Depois de concluir, o registro de <strong>{paciente.nome_completo}</strong> não muda mais. Correções entram como complemento, com seu nome e a data.</p>
+          <p>Depois de concluir, o registro de <strong>{nomeDoPaciente(paciente)}</strong> não muda mais. Correções entram como complemento, com seu nome e a data.</p>
           {agendamento && (
             <ul className="list-disc pl-5 space-y-1">
               <li>A consulta fica como concluída e o paciente sai da fila.</li>

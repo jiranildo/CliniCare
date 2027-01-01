@@ -80,6 +80,7 @@ import { toast } from "@/components/ui/use-toast";
 import { consultasNoHorario } from "@/lib/modulos/agenda";
 import { assumirConsulta } from "@/lib/modulos/equipe-paciente";
 import { hojeISO } from '@/lib/datas';
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 export default function Agenda() {
   const [periodoAtual, setPeriodoAtual] = useState(new Date());
@@ -497,9 +498,9 @@ export default function Agenda() {
           data: {
             ...agendamentoParaSubstituir,
             paciente_id: pacienteSelecionado.id,
-            paciente_nome: pacienteSelecionado.nome_completo,
+            paciente_nome: nomeDoPaciente(pacienteSelecionado),
             valor: pacienteSelecionado.valor_sessao || agendamentoParaSubstituir.valor || 0,
-            observacoes: `[SUBSTITUIÇÃO EDITADA] Este agendamento substituiu o horário do paciente ${agendamentoParaSubstituir.paciente_faltou_nome} que faltou. Editado em ${format(new Date(), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })} para ${pacienteSelecionado.nome_completo}.`
+            observacoes: `[SUBSTITUIÇÃO EDITADA] Este agendamento substituiu o horário do paciente ${agendamentoParaSubstituir.paciente_faltou_nome} que faltou. Editado em ${format(new Date(), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })} para ${nomeDoPaciente(pacienteSelecionado)}.`
           }
         });
       } else {
@@ -510,14 +511,14 @@ export default function Agenda() {
           data: {
             ...agendamentoParaSubstituir,
             status: 'faltou',
-            observacoes: `${agendamentoParaSubstituir.observacoes || ''}\n\n[SUBSTITUIÇÃO] Paciente faltou. Horário foi preenchido por ${pacienteSelecionado.nome_completo} em ${format(new Date(), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}.`
+            observacoes: `${agendamentoParaSubstituir.observacoes || ''}\n\n[SUBSTITUIÇÃO] Paciente faltou. Horário foi preenchido por ${nomeDoPaciente(pacienteSelecionado)} em ${format(new Date(), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}.`
           }
         });
 
         // 2. Criar novo agendamento de substituição
         const novoAgendamento = {
           paciente_id: pacienteSelecionado.id,
-          paciente_nome: pacienteSelecionado.nome_completo,
+          paciente_nome: nomeDoPaciente(pacienteSelecionado),
           profissional_id: agendamentoParaSubstituir.profissional_id,
           profissional_nome: agendamentoParaSubstituir.profissional_nome,
           data: agendamentoParaSubstituir.data,
@@ -1557,7 +1558,7 @@ export default function Agenda() {
                       .filter(p => p.id !== (agendamentoParaSubstituir.eh_substituicao ? agendamentoParaSubstituir.paciente_faltou_id : agendamentoParaSubstituir.paciente_id))
                       .map(p => (
                         <SelectItem key={p.id} value={p.id}>
-                          {p.nome_completo}
+                          {nomeDoPaciente(p)}
                           {p.telefone && ` - ${p.telefone}`}
                         </SelectItem>
                       ))}

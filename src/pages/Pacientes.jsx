@@ -11,6 +11,7 @@ import PacienteModal from "@/components/pacientes/PacienteModal";
 import PacienteCard from "@/components/pacientes/PacienteCard";
 import PacienteLista from "@/components/pacientes/PacienteLista";
 import { useEstadoDaUrl } from '@/lib/use-busca-da-url';
+import { nomeContem } from '@/lib/modulos/nome-paciente';
 
 export default function Pacientes() {
   const [showModal, setShowModal] = useState(false);
@@ -49,7 +50,7 @@ export default function Pacientes() {
   };
 
   const pacientesFiltrados = pacientes.filter(p =>
-    p.nome_completo?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    nomeContem(p, searchTerm) ||
     p.cpf?.includes(searchTerm) ||
     p.telefone?.includes(searchTerm)
   );

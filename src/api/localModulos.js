@@ -3,9 +3,11 @@
  * supabase/schema.sql; no Supabase quem garante é o banco, não este arquivo.
  */
 import { calcularPrioridade, STATUS } from '../lib/modulos/chamados.js';
+import { hojeISO } from '../lib/datas.js';
 import { centavos } from '../lib/modulos/financas.js';
 import { ESPECIALIDADES_INICIAIS, MODELOS_INICIAIS, TIPOS_INICIAIS } from '../lib/modulos/modelos-iniciais.js';
 import { regrasDaConfig } from '../lib/modulos/integracoes.js';
+import { nomeDoPaciente, nomeSocial } from '../lib/modulos/nome-paciente.js';
 import { prepararFila } from './localFila.js';
 import { aoExcluirPagamento, prepararFinancas, regrasDoPagamento } from './localFinancas.js';
 import { aoExcluirDaJornada, prepararJornada, regrasDaJornada } from './localJornada.js';
@@ -127,6 +129,15 @@ export function aplicarRegras(db, tabela, r, antes, ator, agora = new Date().toI
   regrasDaJornada(db, tabela, r, antes, ator);
   regrasDoPagamento(db, tabela, r, antes);
   if (tabela === 'integracao_configs') regrasDaConfig(r, antes);
+  if (tabela === 'agendamentos' && (r.paciente_id !== antes?.paciente_id || r.paciente_nome !== antes?.paciente_nome)) {
+    r.paciente_nome = nomeDoPaciente((db.pacientes || []).find((p) => p.id === r.paciente_id)) || r.paciente_nome;
+  }
+  if (tabela === 'pacientes' && antes && nomeDoPaciente(r) !== nomeDoPaciente(antes)) {
+    const doPaciente = (x) => x.paciente_id === r.id;
+    (db.agendamentos || []).filter((a) => doPaciente(a) && a.data >= hojeISO() && ['agendado', 'confirmado', 'em_atendimento'].includes(a.status))
+      .concat((db.fila_atendimento || []).filter((f) => doPaciente(f) && ['aguardando', 'chamado', 'em_atendimento'].includes(f.situacao)))
+      .forEach((x) => { x.paciente_nome = nomeDoPaciente(r); });
+  }
   if (tabela === 'documentos_clinicos') {
     const iguais = (a, b) => ['tipo', 'titulo', 'conteudo', 'cancelado_motivo'].every((c) => (a[c] || null) === (b[c] || null));
     if (antes && !antes.cancelado_em && !antes.assinado_caminho && r.assinado_caminho && iguais(r, antes)) {
@@ -141,6 +152,8 @@ export function aplicarRegras(db, tabela, r, antes, ator, agora = new Date().toI
       r.profissional_id = ator?.id;
       const paciente = (db.pacientes || []).find((p) => p.id === r.paciente_id);
       r.paciente_nome = paciente?.nome_completo;
+      r.paciente_nome_social = nomeSocial(paciente) || null;
+      r.mostrar_nome_civil = r.mostrar_nome_civil !== false || !r.paciente_nome_social;
       r.paciente_cpf = paciente?.cpf;
       r.emissor = {
         profissional: ator?.full_name, especialidade: ator?.especialidade, registro: ator?.registro_profissional || ator?.registro_conselho,

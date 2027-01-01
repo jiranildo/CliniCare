@@ -1,6 +1,7 @@
 import { paraData } from './datas.js';
 import { formatarNumero, STATUS as STATUS_CHAMADO } from './modulos/chamados.js';
 import { moeda } from './modulos/financas.js';
+import { nomeDoPaciente } from './modulos/nome-paciente.js';
 
 /** Busca do cabeçalho. Módulo puro: a consulta fica em base44.buscar e a permissão, em canAccessRoute. */
 export const MINIMO = 2;
@@ -42,16 +43,16 @@ const legivel = (v) => String(v || '').replaceAll('_', ' ');
  */
 export const GRUPOS = [
   { id: 'pacientes', titulo: 'Pacientes', icone: 'Users', rotas: ['/Prontuarios', '/Pacientes'], entidade: 'Paciente', ordem: 'nome_completo',
-    colunas: ['nome_completo', 'cpf', 'telefone', 'email', 'nome_responsavel_legal'], campos: [],
-    item: (r, rota) => ({ titulo: r.nome_completo, detalhe: junta(r.cpf, r.telefone, r.email),
-      href: com(rota, rota === '/Prontuarios' ? { paciente_id: r.id } : { busca: r.nome_completo }) }) },
+    colunas: ['nome_completo', 'nome_social', 'cpf', 'telefone', 'email', 'nome_responsavel_legal'], campos: [],
+    item: (r, rota) => ({ titulo: nomeDoPaciente(r), detalhe: junta(r.cpf, r.telefone, r.email),
+      href: com(rota, rota === '/Prontuarios' ? { paciente_id: r.id } : { busca: nomeDoPaciente(r) }) }) },
   { id: 'agendamentos', titulo: 'Agendamentos', icone: 'CalendarDays', rotas: ['/Agendamentos'], entidade: 'Agendamento', ordem: '-data',
     colunas: ['paciente_nome', 'profissional_nome', 'observacoes'], campos: ['data', 'horario', 'status'],
     item: (r, rota) => ({ titulo: r.paciente_nome || 'Sem paciente', detalhe: junta(`${dia(r.data)} ${String(r.horario || '').slice(0, 5)}`.trim(), r.profissional_nome, legivel(r.status)),
       href: com(rota, { busca: r.paciente_nome, data: String(r.data || '').slice(0, 10) }) }) },
   { id: 'documentos', titulo: 'Documentos clínicos', icone: 'FileText', rotas: ['/Prontuarios'], entidade: 'DocumentoClinico', ordem: '-created_at',
-    colunas: ['titulo', 'tipo', 'paciente_nome'], campos: ['paciente_id', 'created_at', 'cancelado_em'],
-    item: (r, rota) => ({ titulo: r.titulo, detalhe: junta(r.paciente_nome, r.tipo, dia(r.created_at), r.cancelado_em && 'cancelado'), href: com(rota, { paciente_id: r.paciente_id, aba: 'documentos' }) }) },
+    colunas: ['titulo', 'tipo', 'paciente_nome', 'paciente_nome_social'], campos: ['paciente_id', 'created_at', 'cancelado_em'],
+    item: (r, rota) => ({ titulo: r.titulo, detalhe: junta(r.paciente_nome_social || r.paciente_nome, r.tipo, dia(r.created_at), r.cancelado_em && 'cancelado'), href: com(rota, { paciente_id: r.paciente_id, aba: 'documentos' }) }) },
   { id: 'contratos', titulo: 'Contratos', icone: 'FileSignature', rotas: ['/Contratos'], entidade: 'Contrato', ordem: '-created_at',
     colunas: ['titulo', 'numero_contrato', 'paciente_nome'], campos: ['status', 'created_at'],
     item: (r, rota) => ({ titulo: r.titulo || r.numero_contrato || 'Contrato', detalhe: junta(r.numero_contrato, r.paciente_nome, legivel(r.status)), href: com(rota, { busca: r.numero_contrato || r.titulo || r.paciente_nome }) }) },

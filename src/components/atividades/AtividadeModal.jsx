@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { hojeISO } from '@/lib/datas';
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 export default function AtividadeModal({ atividade, pacientes, onClose }) {
   const queryClient = useQueryClient();
@@ -80,7 +81,7 @@ export default function AtividadeModal({ atividade, pacientes, onClose }) {
     setFormData({
       ...formData,
       paciente_id: pacienteId,
-      paciente_nome: paciente?.nome_completo || ''
+      paciente_nome: nomeDoPaciente(paciente) || ''
     });
   };
 
@@ -108,7 +109,7 @@ export default function AtividadeModal({ atividade, pacientes, onClose }) {
                 <SelectContent>
                   {pacientes.map(p => (
                     <SelectItem key={p.id} value={p.id}>
-                      {p.nome_completo}
+                      {nomeDoPaciente(p)}
                     </SelectItem>
                   ))}
                 </SelectContent>
