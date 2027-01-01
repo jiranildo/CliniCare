@@ -163,6 +163,10 @@ describe('lembretes', () => {
     assert.deepEqual(await passos(...auto('00:00', '2'), fila), []);
     assert.deepEqual(await passos(...auto('00:00'), lembrar(), fila), []);
     assert.deepEqual(await passos(...auto('00:00'), ['BANCO', `insert into public.assinaturas (clinica_id, plano, valor, inicio, fim) values ('${A}', 'P', 1, public.hoje() - 30, public.hoje() - 1)`], fila), []);
+    // Com uma Administradora no sistema, a empresa precisa de assinatura cadastrada.
+    const adm = ['BANCO', "insert into public.clinicas (nome, administradora) values ('CliniCare', true)"];
+    assert.deepEqual(await passos(...auto('00:00'), adm, fila), []);
+    assert.equal((await passos(...auto('00:00'), adm, ['BANCO', `insert into public.assinaturas (clinica_id, plano, inicio, fim) values ('${A}', 'P', public.hoje(), public.hoje())`], fila)).length, h <= '20:00' ? 1 : 0);
     assert.deepEqual(await passos(...pronta(...ZAP), fila), []);
   });
 });

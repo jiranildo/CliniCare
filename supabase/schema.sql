@@ -79,6 +79,17 @@ create table if not exists public.suporte_acessos (
 -- Clínica de quem está logado ou, no suporte, a empresa em que o Super Admin entrou. Sem login
 -- (SQL Editor, service role, cadastro no Auth), só responde quando existe uma única empresa
 -- cliente: com duas ou mais, clinica_id precisa ser informado.
+-- A empresa pode usar o sistema? Vale até o fim do último dia da assinatura; sem assinatura cadastrada, não usa.
+-- Ficam de fora a Administradora e a instalação que ainda não tem uma: só ela cadastra assinaturas.
+create or replace function public.assinatura_em_dia(p_clinica uuid)
+returns boolean as $$
+begin
+  return coalesce((select a.fim >= public.hoje() from public.assinaturas a where a.clinica_id = p_clinica),
+    not exists (select 1 from public.clinicas c where c.administradora and c.id <> p_clinica));
+end;
+$$ language plpgsql security definer stable set search_path = '';
+revoke execute on function public.assinatura_em_dia(uuid) from public, anon, authenticated;
+
 create or replace function public.clinica_atual()
 returns uuid as $$
 begin
@@ -89,9 +100,7 @@ begin
     (select s.clinica_id from public.suporte_acessos s
       where s.user_id = auth.uid() and s.expira_em > now() and public.plataforma_admin()),
     (select c.id from public.users u join public.clinicas c on c.id = u.clinica_id
-      where u.id = auth.uid() and u.status = 'ativo' and c.status = 'ativa'
-        -- Vale até o fim do último dia. Empresa sem assinatura cadastrada não é bloqueada.
-        and not exists (select 1 from public.assinaturas a where a.clinica_id = c.id and a.fim < public.hoje())));
+      where u.id = auth.uid() and u.status = 'ativo' and c.status = 'ativa' and public.assinatura_em_dia(c.id)));
 end;
 $$ language plpgsql security definer stable set search_path = '';
 revoke execute on function public.clinica_atual() from public, anon;
@@ -3760,7 +3769,7 @@ returns table (clinica uuid, agendamento uuid) as $$
   where c.servico = 'whatsapp' and c.ativo and c.opcoes ->> 'automatico' = 'true'
     and to_char(now() at time zone 'America/Sao_Paulo', 'HH24:MI') between coalesce(c.opcoes ->> 'hora', '09:00') and '20:00'
     and regexp_replace(coalesce(p.telefone, ''), '[^0-9]', '', 'g') ~ '[0-9]{10}'
-    and not exists (select 1 from public.assinaturas s where s.clinica_id = c.clinica_id and s.fim < public.hoje())
+    and public.assinatura_em_dia(c.clinica_id)
     and not exists (select 1 from public.whatsapp_envios e where e.agendamento_id = a.id and e.data = a.data and e.horario = a.horario and e.situacao <> 'erro')
     and (select count(*) from public.whatsapp_envios e where e.agendamento_id = a.id and e.data = a.data and e.horario = a.horario) < 3
     and (c.limite_mes is null or (select count(*) from public.whatsapp_envios e
@@ -5024,6 +5033,7 @@ select public.preparar_clinica(id) from public.clinicas;
 
 -- Nova empresa cliente. Antes, crie a conta do administrador em Authentication > Users e rode
 -- no SQL Editor: select public.criar_clinica('Nome da empresa', 'email-do-admin');
+-- Depois cadastre a assinatura em Empresas Clientes: sem ela a empresa fica bloqueada.
 create or replace function public.criar_clinica(p_nome text, p_email_admin text)
 returns uuid as $$
 declare
@@ -5142,7 +5152,8 @@ returns jsonb as $$
     'suporte', c.id is distinct from u.clinica_id,
     'bloqueio', case when atual.id is not null then null when upper(u.role) = 'PACIENTE' then 'indisponivel'
       when u.status <> 'ativo' then 'usuario'
-      when c.status <> 'ativa' then 'suspensa' else 'vencida' end,
+      when c.status <> 'ativa' then 'suspensa'
+      when exists (select 1 from public.assinaturas a where a.clinica_id = c.id) then 'vencida' else 'sem_assinatura' end,
     'expira_em', (select s.expira_em from public.suporte_acessos s where s.user_id = u.id and s.clinica_id = c.id))
   from public.users u cross join (select public.clinica_atual() id) atual
   join public.clinicas c on c.id = coalesce(atual.id, u.clinica_id)

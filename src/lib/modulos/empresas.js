@@ -1,3 +1,5 @@
+import { vencida } from '../datas.js';
+
 const limpo = (v) => String(v || '').replace(/[\s./-]/g, '').toUpperCase();
 const CPF = /^\d{11}$/;
 /** CNPJ alfanumérico (IN RFB 2.229/2024): letras e números nas 12 primeiras posições; os dígitos seguem numéricos. */
@@ -47,6 +49,8 @@ export const situacaoDaAssinatura = (dias) => {
   if (dias <= 90) return { cor: 'amarelo', texto: dias === 1 ? 'Vence amanhã' : `Vence em ${dias} dias` };
   return { cor: 'verde', texto: 'Em dia' };
 };
+/** Mesma regra de assinatura_em_dia (schema.sql): a empresa precisa estar ativa e com assinatura dentro da validade. */
+export const temAcesso = (e) => e.status === 'ativa' && Boolean(e.fim) && !vencida(e.fim);
 /** 90, 60 e 30 dias antes; depois, toda semana e no último dia. */
 const MARCOS = [0, 2, 9, 16, 23, 30, 60, 90];
 /** Aviso em vigor: o último marco alcançado. Nulo antes dos 90 dias e depois de vencer. */

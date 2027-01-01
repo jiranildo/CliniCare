@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/AuthContext';
 
 const TEXTOS = {
   vencida: ['Assinatura vencida', 'A assinatura do CliniCare venceu e o acesso está bloqueado. Nada foi apagado: tudo volta assim que ela for renovada. O administrador da empresa deve falar com o CliniCare.'],
+  sem_assinatura: ['Sem assinatura', 'A empresa não tem uma assinatura do CliniCare cadastrada e o acesso está bloqueado. Nada foi apagado. O administrador da empresa deve falar com o CliniCare.'],
   suspensa: ['Acesso suspenso', 'O acesso da empresa ao CliniCare está suspenso. Nada foi apagado. O administrador da empresa deve falar com o CliniCare.'],
   usuario: ['Acesso bloqueado', 'Seu acesso a esta empresa está bloqueado. Fale com o administrador dela.'],
   indisponivel: ['Portal indisponível', 'O portal está indisponível no momento. Fale com a clínica.'],
