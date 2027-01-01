@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { Complementos } from '@/components/atendimento/Complementos';
 import { FormularioModal } from '@/components/common/FormularioModal';
 import { LeituraDaFicha } from '@/components/especialidades/FichaEspecialidade';
+import { AnexosDoAtendimento } from '@/components/prontuarios/Anexos';
 import { DentesDoAtendimento } from '@/components/prontuarios/ProntuarioDentesTab';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/AuthContext';
@@ -35,6 +36,7 @@ export function LeituraRegistro({ evolucao }) {
       {sinais.length > 0 && <p className="text-slate-700">{sinais.map(([c, r]) => `${r}: ${evolucao[c]}`).join(' · ')}</p>}
       <LeituraDaFicha ficha={evolucao.ficha} />
       <DentesDoAtendimento registros={dentes} />
+      <AnexosDoAtendimento evolucao={evolucao} />
       <Complementos evolucao={evolucao} />
       {podeComplementar && <Button size="sm" variant="outline" onClick={() => setNovo(true)}><Plus /> Complemento</Button>}
       {novo && <FormularioModal titulo="Complementar atendimento" campos={COMPLEMENTO} registro={{}} textoSalvar="Registrar complemento"

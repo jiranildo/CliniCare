@@ -6,13 +6,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FileText, Search, Users, User, ClipboardList, Activity, FileSignature, Smile, Sparkles } from "lucide-react";
+import { FileText, Search, Users, User, ClipboardList, Activity, FileSignature, Paperclip, Smile, Sparkles } from "lucide-react";
 import ProntuarioFichaPaciente from "@/components/prontuarios/ProntuarioFichaPaciente";
 import ProntuarioAnamneseTab from "@/components/prontuarios/ProntuarioAnamneseTab";
 import ProntuarioEvolucoesTab from "@/components/prontuarios/ProntuarioEvolucoesTab";
 import PacienteAcessosButton from "@/components/prontuarios/PacienteAcessosButton";
 import ProntuarioDocumentosTab from "@/components/prontuarios/ProntuarioDocumentosTab";
 import ProntuarioRelatoriosTab from "@/components/prontuarios/ProntuarioRelatoriosTab";
+import { Anexos } from "@/components/prontuarios/Anexos";
 import ProntuarioDentesTab from "@/components/prontuarios/ProntuarioDentesTab";
 import { useAuth } from "@/lib/AuthContext";
 import { usaMapaDosDentes } from "@/lib/modulos/odontograma";
@@ -26,7 +27,8 @@ export default function Prontuarios() {
   const [pacienteSelecionado, setPacienteSelecionado] = useState(null);
 
   const { search, key } = useLocation();
-  const abaDaUrl = new URLSearchParams(search).get('aba') === 'documentos' ? 'documentos' : 'ficha';
+  const pedida = new URLSearchParams(search).get('aba');
+  const abaDaUrl = ['documentos', 'anexos'].includes(pedida) ? pedida : 'ficha';
 
   const { data: pacientes = [], isLoading } = useQuery({
     queryKey: ['pacientes'],
@@ -231,7 +233,7 @@ export default function Prontuarios() {
 
                 {/* Tabs do Prontuário */}
                 <Tabs key={`${pacienteSelecionado.id}-${key}`} defaultValue={abaDaUrl} className="w-full">
-                  <TabsList className={cn("grid h-auto w-full grid-cols-2 bg-slate-100", comDentes ? "sm:grid-cols-6" : "sm:grid-cols-5")}>
+                  <TabsList className={cn("grid h-auto w-full grid-cols-2 bg-slate-100", comDentes ? "sm:grid-cols-4 lg:grid-cols-7" : "sm:grid-cols-3 lg:grid-cols-6")}>
                     <TabsTrigger
                       value="ficha"
                       className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-cyan-500 data-[state=active]:to-teal-500 data-[state=active]:text-white gap-2"
@@ -270,6 +272,13 @@ export default function Prontuarios() {
                       Documentos
                     </TabsTrigger>
                     <TabsTrigger
+                      value="anexos"
+                      className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-cyan-500 data-[state=active]:to-teal-500 data-[state=active]:text-white gap-2"
+                    >
+                      <Paperclip className="w-4 h-4" />
+                      Anexos
+                    </TabsTrigger>
+                    <TabsTrigger
                       value="relatorios"
                       className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-purple-500 data-[state=active]:to-blue-500 data-[state=active]:text-white gap-2"
                     >
@@ -301,6 +310,10 @@ export default function Prontuarios() {
 
                   <TabsContent value="documentos" className="mt-6">
                     <ProntuarioDocumentosTab key={pacienteSelecionado.id} paciente={pacienteSelecionado} />
+                  </TabsContent>
+
+                  <TabsContent value="anexos" className="mt-6">
+                    <Anexos key={pacienteSelecionado.id} paciente={pacienteSelecionado} evolucoes={evolucoesDoPaciente} />
                   </TabsContent>
 
                   <TabsContent value="relatorios" className="mt-6">

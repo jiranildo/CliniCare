@@ -17,7 +17,24 @@ export const REGRAS = {
     ],
     descricao: 'PDF, imagem, Word, Excel ou texto',
   },
+  // Som e vídeo ficam na pasta do prontuário.
+  midia: {
+    mb: 50,
+    tipos: ['audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/wav', 'audio/x-wav', 'audio/ogg', 'audio/webm', 'video/mp4', 'video/webm', 'video/quicktime'],
+    descricao: 'som MP3, M4A, AAC, WAV, OGG ou WebM, ou vídeo MP4, MOV ou WebM',
+  },
 };
+
+const PELA_EXTENSAO = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', mov: 'video/quicktime', mp4: 'video/mp4', webm: 'video/webm' };
+/** Tipo sem o codec; quando o navegador não informa, vale a extensão. */
+export const tipoDoArquivo = (file) => {
+  const tipo = (file?.type || '').split(';')[0].trim().toLowerCase();
+  return { 'audio/mp3': 'audio/mpeg', 'audio/opus': 'audio/ogg' }[tipo] || tipo || PELA_EXTENSAO[file?.name?.split('.').pop().toLowerCase()] || '';
+};
+export const ehMidia = (tipo) => /^(audio|video)\//.test(tipo || '');
+/** Regra de um anexo do prontuário. */
+export const regraDoAnexo = (file) => (ehMidia(tipoDoArquivo(file)) ? 'midia' : 'prontuario');
+export const tamanhoLegivel = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round((bytes || 0) / 1024))} KB`);
 
 /** Via assinada de um documento: fica na pasta do prontuário e só aceita PDF. */
 export function validarAssinado(file) {
@@ -27,14 +44,14 @@ export function validarAssinado(file) {
 export function validarArquivo(file, tipo) {
   const regra = REGRAS[tipo];
   if (!regra) throw new Error('Tipo de arquivo desconhecido.');
-  if (!regra.tipos.includes(file.type)) throw new Error(`${file.name}: envie ${regra.descricao}.`);
+  if (!regra.tipos.includes(tipoDoArquivo(file))) throw new Error(`${file.name}: envie ${regra.descricao}.`);
   if (file.size > regra.mb * 1024 * 1024) throw new Error(`${file.name}: o limite é ${regra.mb} MB.`);
 }
 
 /** O nome original não entra no caminho: costuma conter o nome do paciente. */
 export function montarCaminho(pacienteId, tipo, file) {
   const extensao = (file.name.match(/\.([a-z0-9]{1,5})$/i)?.[1] || 'bin').toLowerCase();
-  return `pacientes/${pacienteId}/${tipo}/${crypto.randomUUID()}.${extensao}`;
+  return `pacientes/${pacienteId}/${tipo === 'midia' ? 'prontuario' : tipo}/${crypto.randomUUID()}.${extensao}`;
 }
 
 /** Caminho no bucket, aceitando os links públicos antigos. Nulo quando não é do bucket. */

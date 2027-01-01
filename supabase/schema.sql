@@ -1512,6 +1512,12 @@ create table if not exists public.transcricao_uso (
 -- Um lembrete por horário marcado: remarcar permite outro.
 create unique index if not exists whatsapp_envios_um_por_horario on public.whatsapp_envios (agendamento_id, data, horario) where situacao <> 'erro';
 alter table public.pacientes add column if not exists sem_lembrete_whatsapp boolean not null default false;
+-- Arquivo ligado a um atendimento. Som e vídeo identificam a pessoa: guardam quem autorizou (LGPD, art. 11).
+alter table public.paciente_arquivos
+  add column if not exists evolucao_id uuid references public.evolucoes(id) on delete set null,
+  add column if not exists descricao text,
+  add column if not exists autorizado_por text;
+create index if not exists idx_paciente_arquivos_evolucao on public.paciente_arquivos (evolucao_id);
 -- Como a pessoa quer ser chamada. O nome civil continua em nome_completo, para recibo, nota, contrato e autorização.
 alter table public.pacientes add column if not exists nome_social text;
 -- Cópia do nome social na emissão; mostrar_nome_civil = o impresso traz os dois nomes.
@@ -2162,6 +2168,69 @@ create trigger guard_atendimento_livre
   before insert or update on public.pacientes
   for each row execute function public.guard_atendimento_livre();
 
+-- Cadastro em lote, de uma planilha já conferida na tela: entra tudo ou nada. Quem já existe é pulado e devolvido
+-- pela posição na lista. Mesma pessoa = mesmo CPF, ou mesmo nome com o mesmo nascimento ou telefone quando falta o CPF em um dos dois.
+-- p_profissional: quem atende todos; nulo = qualquer profissional. Só para quem enxerga todos os pacientes.
+create or replace function public.importar_pacientes(p_pacientes jsonb, p_profissional uuid default null)
+returns jsonb as $$
+declare
+  empresa uuid := public.clinica_atual();
+  pular bigint[];
+  novos uuid[];
+begin
+  if empresa is null or not public.current_user_has_permission('pacientes.manage') or not public.current_user_has_permission('pacientes.view_all') then
+    raise exception 'Só a recepção e o administrador importam pacientes.' using errcode = '42501';
+  end if;
+  if jsonb_typeof(p_pacientes) is distinct from 'array' or jsonb_array_length(p_pacientes) not between 1 and 1000 then
+    raise exception 'Importe de 1 a 1.000 pacientes por vez.' using errcode = '23514';
+  end if;
+  if exists (select 1 from jsonb_array_elements(p_pacientes) j where coalesce(trim(j ->> 'nome_completo'), '') = '') then
+    raise exception 'Há paciente sem nome na lista.' using errcode = '23514';
+  end if;
+  if p_profissional is not null and p_profissional not in (select id from public.listar_profissionais()) then
+    raise exception 'Escolha um profissional ativo da clínica.' using errcode = '23514';
+  end if;
+  -- Duas importações ao mesmo tempo: a segunda espera e vê o que a primeira cadastrou.
+  perform pg_advisory_xact_lock(hashtextextended('importar_pacientes' || empresa::text, 0));
+
+  with todos as materialized (
+    select x.ord, lower(trim(x.nome)) nome, x.nascimento, regexp_replace(coalesce(x.cpf, ''), '\D', '', 'g') cpf, regexp_replace(coalesce(x.fone, ''), '\D', '', 'g') fone
+    from (select 0::bigint ord, p.nome_completo nome, p.data_nascimento nascimento, p.cpf, p.telefone fone from public.pacientes p where p.clinica_id = empresa
+      union all
+      select n, j ->> 'nome_completo', nullif(j ->> 'data_nascimento', '')::date, j ->> 'cpf', j ->> 'telefone' from jsonb_array_elements(p_pacientes) with ordinality l(j, n)) x
+  )
+  select coalesce(array_agg(l.ord order by l.ord), '{}') into pular from todos l where l.ord > 0 and (
+    exists (select 1 from todos t where t.cpf = l.cpf and t.ord < l.ord and l.cpf <> '')
+    or exists (select 1 from todos t where t.nome = l.nome and t.nascimento = l.nascimento and t.ord < l.ord and (t.cpf = '' or l.cpf = ''))
+    or exists (select 1 from todos t where t.nome = l.nome and t.fone = l.fone and t.ord < l.ord and l.fone <> ''
+      and (t.cpf = '' or l.cpf = '') and (t.nascimento is null or l.nascimento is null)));
+
+  with criados as (
+    insert into public.pacientes (clinica_id, nome_completo, nome_social, cpf, data_nascimento, telefone, telefone_emergencia, email, endereco, cidade, estado, cep,
+        convenio, numero_convenio, valor_sessao, observacoes, nome_responsavel_legal, cpf_responsavel_legal, telefone_responsavel_legal, email_responsavel_legal, parentesco,
+        tipo_pagamento, responsavel_financeiro_tipo, eh_proprio_responsavel_financeiro, atendimento_livre)
+      select empresa, trim(r.nome_completo), r.nome_social, r.cpf, r.data_nascimento, r.telefone, r.telefone_emergencia, r.email, r.endereco, r.cidade, r.estado, r.cep,
+        r.convenio, r.numero_convenio, coalesce(r.valor_sessao, 0), r.observacoes, r.nome_responsavel_legal, r.cpf_responsavel_legal, r.telefone_responsavel_legal, r.email_responsavel_legal, r.parentesco,
+        case when coalesce(r.convenio, '') = '' then 'particular' else 'convenio' end,
+        case when coalesce(r.nome_responsavel_legal, '') = '' then 'proprio_paciente' else 'responsavel_legal' end, coalesce(r.nome_responsavel_legal, '') = '', p_profissional is null
+      from jsonb_array_elements(p_pacientes) with ordinality l(j, n) cross join lateral jsonb_populate_record(null::public.pacientes, l.j) r
+      where l.n <> all(pular) order by l.n
+      returning id)
+  select coalesce(array_agg(id), '{}') into novos from criados;
+  if p_profissional is not null then
+    insert into public.paciente_acessos (clinica_id, paciente_id, profissional_id, tipo) select empresa, x, p_profissional, 'atendimento' from unnest(novos) x
+      on conflict (paciente_id, profissional_id) do nothing;
+  end if;
+  if cardinality(novos) > 0 then
+    insert into public.audit_logs (clinica_id, action, entity, details)
+      values (empresa, 'CREATE', 'Paciente', format('Importou %s paciente(s) de uma planilha.', cardinality(novos)));
+  end if;
+  return jsonb_build_object('criados', cardinality(novos), 'repetidos', to_jsonb(pular));
+end;
+$$ language plpgsql security definer set search_path = '';
+revoke execute on function public.importar_pacientes(jsonb, uuid) from public, anon;
+grant execute on function public.importar_pacientes(jsonb, uuid) to authenticated;
+
 -- Define quem atende e com quem o paciente é compartilhado; a lista substitui a anterior.
 -- Ninguém atendendo = paciente livre. A recepção e o administrador definem de qualquer paciente;
 -- o profissional, só do que ele mesmo cadastrou, atende e ninguém mais atribuiu.
@@ -2662,6 +2731,35 @@ $$ language plpgsql set search_path = '';
 drop trigger if exists guard_evolucoes on public.evolucoes;
 create trigger guard_evolucoes before insert or update or delete on public.evolucoes
   for each row execute function public.guard_evolucoes();
+
+-- Anexo de atendimento concluído faz parte do registro e não sai mais. Sem security definer: vale a RLS de quem grava,
+-- e a exclusão do paciente ou da empresa, feita pelo dono do banco, passa.
+create or replace function public.guard_paciente_arquivos()
+returns trigger as $$
+begin
+  if tg_op = 'DELETE' then
+    if current_user in ('authenticated', 'anon') and exists (select 1 from public.evolucoes where id = old.evolucao_id and concluido_em is not null) then
+      raise exception 'Este anexo é de um atendimento concluído e não pode ser removido.' using errcode = '23514';
+    end if;
+    return old;
+  end if;
+  new.enviado_por := coalesce(auth.uid(), new.enviado_por);
+  new.autorizado_por := nullif(trim(new.autorizado_por), '');
+  if new.evolucao_id is not null and not exists (select 1 from public.evolucoes where id = new.evolucao_id and paciente_id = new.paciente_id) then
+    raise exception 'O atendimento não é deste paciente.' using errcode = '23514';
+  end if;
+  if current_user in ('authenticated', 'anon') and exists (select 1 from public.evolucoes where id = new.evolucao_id and concluido_em is not null) then
+    raise exception 'O atendimento já foi concluído. Guarde o anexo na aba Anexos do prontuário.' using errcode = '23514';
+  end if;
+  if new.tipo ~* '^(audio|video)/' and new.autorizado_por is null then
+    raise exception 'Informe quem autorizou guardar o som ou o vídeo.' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$ language plpgsql set search_path = '';
+drop trigger if exists guard_paciente_arquivos on public.paciente_arquivos;
+create trigger guard_paciente_arquivos before insert or delete on public.paciente_arquivos
+  for each row execute function public.guard_paciente_arquivos();
 
 -- A autorização é carimbada pelo banco e não muda depois. Também sem security definer: vale a RLS de quem grava.
 create or replace function public.guard_sessao_gravacoes()
@@ -4320,10 +4418,13 @@ create policy "google_conexoes_ninguem" on public.google_conexoes for all to aut
 -- Arquivos antigos, fora dessas pastas, seguem o paciente a que estão vinculados.
 -- -----------------------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('uploads', 'uploads', false, 20971520, array[
+-- 50 MB cabe som e vídeo curto; a tela limita documento a 20 MB e foto a 5 MB.
+values ('uploads', 'uploads', false, 52428800, array[
   'image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'text/plain', 'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])
+  'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/wav', 'audio/x-wav', 'audio/ogg', 'audio/webm',
+  'video/mp4', 'video/webm', 'video/quicktime'])
 on conflict (id) do update set public = false,
   file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 
@@ -4335,6 +4436,11 @@ declare
 begin
   -- Via assinada de um documento: não se apaga nem se troca. O paciente a abre enquanto o documento estiver no portal.
   if p_gravar and exists (select 1 from public.documentos_clinicos where assinado_caminho = p_nome) then
+    return false;
+  end if;
+  -- Anexo de atendimento concluído também não.
+  if p_gravar and exists (select 1 from public.paciente_arquivos a join public.evolucoes e on e.id = a.evolucao_id
+      where a.caminho = p_nome and e.concluido_em is not null) then
     return false;
   end if;
   if not p_gravar and exists (select 1 from public.documentos_clinicos where assinado_caminho = p_nome and liberado_em is not null and cancelado_em is null

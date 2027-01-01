@@ -25,7 +25,9 @@ async function como(...lista) {
     await db.exec('rollback');
   }
 }
-const DADOS = { nome: 'Clínica C', razao_social: 'C Ltda', documento: '11.222.333/0001-81', plano: 'Completo', ciclo: 'anual', valor: 100, inicio: '2026-01-01', fim: '2026-12-31', motivo: 'Ajuste' };
+// Assinatura em dia em qualquer ano em que os testes rodem.
+const ANO = new Date().getFullYear();
+const DADOS = { nome: 'Clínica C', razao_social: 'C Ltda', documento: '11.222.333/0001-81', plano: 'Completo', ciclo: 'anual', valor: 100, inicio: `${ANO}-01-01`, fim: `${ANO}-12-31`, motivo: 'Ajuste' };
 const salvar = (c, mais = {}, quem = 'SUPER') => [quem, `select ${c ? '' : "set_config('clinicare.empresa_nova', 'sim', true), "}public.empresa_salvar(${c ? `'${c}'` : 'null'}, '${JSON.stringify({ ...DADOS, ...mais })}') id`];
 const entrar = (c, quem = 'SUPER') => [quem, `select public.suporte_entrar('${c}')`];
 const conta = (id, email) => db.query('insert into auth.users values ($1, $2, now(), $3)', [id, email, {}]);
@@ -293,7 +295,7 @@ describe('assinatura e identificação fiscal', () => {
     assert.equal((await como(entrar(A), ['SUPER', "update public.clinicas set razao_social = 'Novo'"])).n, 1);
   });
   test('o administrador vê só a própria assinatura e não a altera; a equipe não vê', async () => {
-    assert.deepEqual((await como(salvar(A), ['ADM_A', ver])).linhas, [{ plano: 'Completo', fim: '2026-12-31' }]);
+    assert.deepEqual((await como(salvar(A), ['ADM_A', ver])).linhas, [{ plano: 'Completo', fim: DADOS.fim }]);
     for (const quem of ['ADM_B', 'PROF_A']) assert.equal((await como(salvar(A), [quem, ver])).n, 0, quem);
     for (const sql of ["update public.assinaturas set fim = '2099-01-01'", 'delete from public.assinaturas']) assert.equal((await como(salvar(A), ['ADM_A', sql])).n, 0, sql);
     assert.ok((await como(['ADM_A', "insert into public.assinaturas (plano, inicio, fim) values ('x', '2026-01-01', '2099-01-01')"])).erro);
