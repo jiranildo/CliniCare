@@ -21,6 +21,7 @@ import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Complementos } from "@/components/atendimento/Complementos";
 import { MeusDocumentos } from "@/components/portal/MeusDocumentos";
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 export default function MeuProntuario() {
   const [paciente, setPaciente] = useState(null);
@@ -295,7 +296,7 @@ export default function MeuProntuario() {
           <div className="flex-1">
             <h1 className="text-3xl font-bold text-slate-800">Meu Prontuário</h1>
             <p className="text-slate-500 mt-1">
-              {isAdmin ? `🔐 Visualizando como: ${paciente.nome_completo}` : 'Histórico de atendimentos e evolução clínica'}
+              {isAdmin ? `🔐 Visualizando como: ${nomeDoPaciente(paciente)}` : 'Histórico de atendimentos e evolução clínica'}
             </p>
           </div>
         </div>

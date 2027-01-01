@@ -5,6 +5,7 @@
 import { hojeISO, paraData } from '../lib/datas.js';
 import { emAberto, horariosLivres, impedimento, minutosDe, mudaPeloPortal } from '../lib/modulos/agenda.js';
 import { concluido } from '../lib/modulos/atendimento.js';
+import { nomeDoPaciente } from '../lib/modulos/nome-paciente.js';
 import { vincularAtendimento } from './localAcessos.js';
 import { sincronizarFila } from './localFila.js';
 
@@ -147,7 +148,7 @@ export function agendarPeloPortal(db, { p_paciente, p_profissional, p_data, p_ho
   }
   const conhecido = db.agendamentos.some((a) => a.paciente_id === paciente.id && a.profissional_id === profissional_id && a.status === 'concluido');
   const a = novaConsulta(db, {
-    paciente_id: paciente.id, paciente_nome: paciente.nome_completo, profissional_id, profissional_nome: nomeDe(db, profissional_id), data: p_data, horario: p_horario,
+    paciente_id: paciente.id, paciente_nome: nomeDoPaciente(paciente), profissional_id, profissional_nome: nomeDe(db, profissional_id), data: p_data, horario: p_horario,
     duracao: vaga.duracao, tipo_consulta: conhecido ? 'retorno' : 'primeira_vez', valor: paciente.valor_sessao || 0, origem: 'online', motivo,
   }, ator);
   db.agendamentos.unshift(a);

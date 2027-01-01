@@ -41,6 +41,7 @@ import { format, parseISO, isFuture, isToday } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { toast } from "@/components/ui/use-toast";
 import { paraData } from '@/lib/datas';
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 export default function AreaSecretaria() {
   const [user, setUser] = useState(null);
@@ -99,7 +100,7 @@ export default function AreaSecretaria() {
       return {
         ...a,
         paciente_foto: paciente?.foto_url,
-        paciente_nome_completo: paciente?.nome_completo || a.paciente_nome
+        paciente_nome_completo: nomeDoPaciente(paciente) || a.paciente_nome
       };
     });
 

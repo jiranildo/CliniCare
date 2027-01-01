@@ -13,6 +13,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { hojeISO } from '@/lib/datas';
 import { minutosDeEspera, naFila, ordenarFila, SITUACOES } from '@/lib/modulos/fila';
 import { ehProfissional, QUALQUER_PROFISSIONAL } from '@/lib/modulos/equipe-paciente';
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 import { useLista, usePode } from '@/lib/modulos/use-dados';
 
 const INTERVALO = 10000;
@@ -167,7 +168,7 @@ export function FilaDoDia() {
             linhas={esperados}
             colunas={[
               { titulo: 'Horário', valor: (a) => a.horario },
-              { titulo: 'Paciente', valor: (a) => <span className="font-semibold text-slate-800">{a.paciente_nome || pacientes.find((p) => p.id === a.paciente_id)?.nome_completo}</span> },
+              { titulo: 'Paciente', valor: (a) => <span className="font-semibold text-slate-800">{a.paciente_nome || nomeDoPaciente(pacientes.find((p) => p.id === a.paciente_id))}</span> },
               { titulo: 'Profissional', valor: (a) => a.profissional_nome || QUALQUER_PROFISSIONAL },
             ]}
             acoes={(a) => <Button size="sm" variant="outline" onClick={() => setChegada(a)}>Chegou</Button>}

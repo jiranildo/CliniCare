@@ -20,6 +20,7 @@ import AgendamentoModal from "@/components/agendamentos/AgendamentoModal";
 import AgendamentoCard from "@/components/agendamentos/AgendamentoCard";
 import AgendamentoLista from "@/components/agendamentos/AgendamentoLista";
 import AgendamentoPacienteCard from "@/components/agendamentos/AgendamentoPacienteCard";
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 export default function Agendamentos() {
   const [showModal, setShowModal] = useState(false);
@@ -307,7 +308,7 @@ export default function Agendamentos() {
                     <SelectItem value="todos">Todos os Pacientes</SelectItem>
                     {pacientes.map(p => (
                       <SelectItem key={p.id} value={p.id}>
-                        {p.nome_completo}
+                        {nomeDoPaciente(p)}
                       </SelectItem>
                     ))}
                   </SelectContent>

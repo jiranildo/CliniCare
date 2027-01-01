@@ -5,6 +5,7 @@ import { base44 } from '@/api/base44Client';
 import { Modal } from '@/components/common/Modal';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/lib/AuthContext';
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 const TIPOS = {
   atendimento: { label: 'Atende', className: 'bg-[#e1e9f5] text-[#1B365D]' },
@@ -87,7 +88,7 @@ export default function PacienteAcessosButton({ paciente }) {
             <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
               <div>
                 <h2 className="text-lg font-black text-[#1B365D]">Quem acessa este paciente</h2>
-                <p className="text-xs text-slate-500">{paciente.nome_completo}</p>
+                <p className="text-xs text-slate-500">{nomeDoPaciente(paciente)}</p>
               </div>
               <button
                 type="button"

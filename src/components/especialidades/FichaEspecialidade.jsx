@@ -1,22 +1,26 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { CLASSE_CAMPO } from '@/components/common/FormularioModal';
+import { CampoFonetico } from '@/components/especialidades/CampoFonetico';
 import { useAuth } from '@/lib/AuthContext';
-import { modelosDoUso, modelosPara, novaFicha, respondidas, respostaLegivel } from '@/lib/modulos/especialidades';
+import { modelosDoUso, modelosPara, modeloSugerido, novaFicha, respondidas, respostaLegivel } from '@/lib/modulos/especialidades';
 import { useLista } from '@/lib/modulos/use-dados';
+
+const LARGAS = ['texto-longo', 'fonetica'];
 
 function Pergunta({ item, mudar }) {
   const id = useId();
   const comum = { id, value: item.valor ?? '', required: item.obrigatorio, onChange: (e) => mudar(e.target.value), className: CLASSE_CAMPO };
   const opcoes = item.tipo === 'sim-nao' ? ['Sim', 'Não'] : item.tipo === 'opcoes' && (item.opcoes || []);
   return (
-    <div className={item.tipo === 'texto-longo' ? 'sm:col-span-2' : ''}>
+    <div className={LARGAS.includes(item.tipo) ? 'sm:col-span-2' : ''}>
       <label htmlFor={id} className="block text-xs font-semibold text-slate-600 mb-1">{item.rotulo}{item.obrigatorio && ' *'}</label>
       {opcoes ? (
         <select {...comum}>
           <option value="">Não informado</option>
           {opcoes.map((o) => <option key={o} value={o}>{o}</option>)}
         </select>
-      ) : item.tipo === 'texto-longo' ? <textarea {...comum} rows={2} />
+      ) : item.tipo === 'fonetica' ? <CampoFonetico id={id} valor={item.valor} mudar={mudar} obrigatorio={item.obrigatorio} />
+        : item.tipo === 'texto-longo' ? <textarea {...comum} rows={2} />
         : <input {...comum} type={{ numero: 'number', data: 'date' }[item.tipo] || 'text'} step={item.tipo === 'numero' ? 'any' : undefined} />}
     </div>
   );
@@ -30,7 +34,7 @@ export function FichaEspecialidade({ tipo, valor, mudar, novo }) {
   const { linhas: tipos } = useLista('TipoModelo', 'nome');
   const modelos = modelosPara(modelosDoUso(linhas, tipos, tipo), minhas);
   // Registro novo já abre com a ficha da especialidade de quem atende.
-  const sugerido = novo && !valor && minhas?.length ? modelos.find((m) => m.especialidades?.length) : null;
+  const sugerido = novo && !valor && minhas?.length ? modeloSugerido(modelos, tipos) : null;
   const sugeriu = useRef(false);
   useEffect(() => {
     if (!sugerido || sugeriu.current) return;
@@ -74,7 +78,7 @@ export function LeituraDaFicha({ ficha }) {
       <p className="text-sm font-bold text-slate-800 mb-2">{ficha.modelo}</p>
       <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
         {itens.map((i, n) => (
-          <div key={n} className={i.tipo === 'texto-longo' ? 'sm:col-span-2' : ''}>
+          <div key={n} className={LARGAS.includes(i.tipo) ? 'sm:col-span-2' : ''}>
             <dt className="font-semibold text-slate-700">{i.rotulo}</dt>
             <dd className="text-slate-600 whitespace-pre-wrap break-words">{respostaLegivel(i)}</dd>
           </div>

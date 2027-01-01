@@ -20,6 +20,7 @@ import { AgendarOnline } from "@/components/portal/AgendarOnline";
 import { FormularioModal } from "@/components/common/FormularioModal";
 import { toast } from "@/components/ui/use-toast";
 import { emAberto, mudaPeloPortal } from "@/lib/modulos/agenda";
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 const MOTIVO = [{ nome: 'motivo', rotulo: 'Motivo (opcional)', tipo: 'texto-longo', maximo: 500 }];
 
@@ -192,7 +193,7 @@ export default function MeusAgendamentos() {
           <div className="flex-1">
             <h1 className="text-3xl font-bold text-slate-800">Meus Agendamentos</h1>
             <p className="text-slate-500 mt-1">
-              {isAdmin ? `🔐 Visualizando como: ${paciente.nome_completo}` : 'Consultas e procedimentos agendados'}
+              {isAdmin ? `🔐 Visualizando como: ${nomeDoPaciente(paciente)}` : 'Consultas e procedimentos agendados'}
             </p>
           </div>
           {!isAdmin && <Button onClick={() => setParametros({ novo: '1' })}><Calendar className="w-4 h-4 mr-2" /> Agendar consulta</Button>}

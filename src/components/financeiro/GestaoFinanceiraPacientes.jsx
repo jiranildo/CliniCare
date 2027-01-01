@@ -61,6 +61,7 @@ import { hojeISO, vencimentoNesteMes } from '@/lib/datas';
 import { pagadorDe } from '@/lib/modulos/recibos';
 import { useCobranca } from '@/lib/modulos/use-cobranca';
 import { useEstadoDaUrl } from '@/lib/use-busca-da-url';
+import { inicialDoPaciente, nomeContem, nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notasFiscais }) {
   const [searchTerm, setSearchTerm] = useEstadoDaUrl('busca');
@@ -143,7 +144,7 @@ export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notas
     if (searchTerm) {
       const term = searchTerm.toLowerCase();
       result = result.filter(p =>
-        p.nome_completo?.toLowerCase().includes(term) ||
+        nomeContem(p, term) ||
         p.cpf?.includes(term) ||
         p.telefone?.includes(term)
       );
@@ -161,8 +162,8 @@ export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notas
 
         switch (sortConfig.key) {
           case 'paciente':
-            aValue = a.nome_completo;
-            bValue = b.nome_completo;
+            aValue = nomeDoPaciente(a);
+            bValue = nomeDoPaciente(b);
             break;
           case 'vencimento':
             // Assuming simple day comparison
@@ -225,7 +226,7 @@ export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notas
     if (!pagamento) {
       await base44.entities.Pagamento.create({
         paciente_id: paciente.id,
-        paciente_nome: paciente.nome_completo,
+        paciente_nome: nomeDoPaciente(paciente),
         data_vencimento: vencimentoNesteMes(paciente.dia_vencimento),
         data_pagamento: hojeISO(),
         valor: valorCalculado,
@@ -458,17 +459,17 @@ export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notas
                             {paciente.foto_url ? (
                               <ArquivoImagem
                                 caminho={paciente.foto_url}
-                                alt={paciente.nome_completo}
+                                alt={nomeDoPaciente(paciente)}
                                 className="w-10 h-10 rounded-full object-cover border-2 border-slate-200"
                               />
                             ) : (
                               <div className="w-10 h-10 rounded-full bg-gradient-to-br from-cyan-500 to-teal-500 flex items-center justify-center text-white font-bold text-sm">
-                                {paciente.nome_completo?.charAt(0).toUpperCase()}
+                                {inicialDoPaciente(paciente)}
                               </div>
                             )}
                             <div>
                               <p className="font-semibold text-slate-800">
-                                {paciente.nome_completo}
+                                {nomeDoPaciente(paciente)}
                               </p>
                               <p className="text-xs text-slate-500">
                                 {paciente.tipo_pagamento || 'Particular'}
@@ -684,7 +685,7 @@ export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notas
         <PagamentoModal
           pagamento={{
             paciente_id: pacienteSelecionado.id,
-            paciente_nome: pacienteSelecionado.nome_completo,
+            paciente_nome: nomeDoPaciente(pacienteSelecionado),
             data_vencimento: vencimentoNesteMes(pacienteSelecionado.dia_vencimento),
             tipo: 'mensalidade',
             valor: pacienteSelecionado.valorCalculado || 0
@@ -701,7 +702,7 @@ export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notas
         <NotaFiscalModal
           nota={{
             paciente_id: pacienteSelecionado.id,
-            paciente_nome: pacienteSelecionado.nome_completo,
+            paciente_nome: nomeDoPaciente(pacienteSelecionado),
             mes_referencia: format(hoje, 'yyyy-MM'),
             data_emissao: hojeISO(),
             valor_total: pacienteSelecionado.valorCalculado || 0,

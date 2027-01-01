@@ -6,6 +6,7 @@
  */
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { nomeDoPaciente } from '../../src/lib/modulos/nome-paciente.js';
 import { profissionalInicial } from '../../src/lib/modulos/equipe-paciente.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { criarBanco } from '../apoio/banco.mjs';
@@ -43,8 +44,8 @@ function chaves(texto) {
   return nomes;
 }
 const avaliar = (texto) =>
-  new Function('paciente', 'user', 'pacienteId', 'nota', 'agendamento', 'contrato', 'modelo', 'evolucao', 'hojeISO', 'profissionalInicial', `return (${texto});`)(
-    paciente, user, undefined, undefined, undefined, undefined, undefined, undefined, hojeISO, profissionalInicial,
+  new Function('paciente', 'user', 'pacienteId', 'nota', 'agendamento', 'contrato', 'modelo', 'evolucao', 'hojeISO', 'profissionalInicial', 'nomeDoPaciente', `return (${texto});`)(
+    paciente, user, undefined, undefined, undefined, undefined, undefined, undefined, hojeISO, profissionalInicial, nomeDoPaciente,
   );
 /** Mesma conversão feita por sanitizePayload no shim. */
 const sanear = (dados) => Object.fromEntries(Object.entries(dados).map(([k, v]) => [k, v === '' ? null : v]));
@@ -52,7 +53,7 @@ const sanear = (dados) => Object.fromEntries(Object.entries(dados).map(([k, v]) 
 const ESTADO = 'setFormData] = useState(';
 const FORMULARIOS = [
   { nome: 'Paciente', arquivo: 'components/pacientes/PacienteModal.jsx', tabela: 'pacientes', perfil: 'SECRETARIA', minimo: { nome_completo: 'Novo' } },
-  { nome: 'Agendamento', arquivo: 'components/agendamentos/AgendamentoModal.jsx', tabela: 'agendamentos', perfil: 'SECRETARIA', minimo: { paciente_id: REF.paciente, profissional_id: user.id, data: '2026-03-04', horario: '09:00' } },
+  { nome: 'Agendamento', arquivo: 'components/agendamentos/AgendamentoModal.jsx', tabela: 'agendamentos', perfil: 'SECRETARIA', minimo: { paciente_id: REF.paciente, paciente_nome: 'Paciente', profissional_id: user.id, data: '2026-03-04', horario: '09:00' } },
   { nome: 'Contrato', arquivo: 'components/contratos/ContratoModal.jsx', tabela: 'contratos', perfil: 'SECRETARIA', minimo: { paciente_id: REF.paciente, titulo: 'Contrato' } },
   { nome: 'Modelo de contrato', arquivo: 'components/contratos/ContratoModeloModal.jsx', tabela: 'contratos_modelo', perfil: 'FINANCEIRO', minimo: { nome_modelo: 'M', titulo: 'Contrato' } },
   { nome: 'Contrato de pacote', arquivo: 'components/pacotes/ContratoPacoteModal.jsx', tabela: 'contratos_pacote', perfil: 'FINANCEIRO', minimo: { paciente_id: REF.paciente, pacote_id: REF.pacote } },

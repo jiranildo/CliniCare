@@ -38,6 +38,7 @@ import {
 import { format, parseISO, isFuture, isToday } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { toast } from "@/components/ui/use-toast";
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 export default function AreaProfissional() {
   const [user, setUser] = useState(null);
@@ -135,7 +136,7 @@ export default function AreaProfissional() {
       return {
         ...a,
         paciente_foto: paciente?.foto_url,
-        paciente_nome_completo: paciente?.nome_completo || a.paciente_nome,
+        paciente_nome_completo: nomeDoPaciente(paciente) || a.paciente_nome,
         paciente_status: paciente?.status
       };
     });

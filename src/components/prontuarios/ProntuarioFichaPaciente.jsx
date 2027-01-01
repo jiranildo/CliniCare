@@ -21,6 +21,7 @@ import {
 import { format, parseISO, differenceInYears } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { paraData } from '@/lib/datas';
+import { inicialDoPaciente, nomeDoPaciente, nomeSocial } from '@/lib/modulos/nome-paciente';
 
 export default function ProntuarioFichaPaciente({ paciente }) {
   const calcularIdade = () => {
@@ -79,12 +80,12 @@ export default function ProntuarioFichaPaciente({ paciente }) {
             {paciente.foto_url ? (
               <ArquivoImagem
                 caminho={paciente.foto_url}
-                alt={paciente.nome_completo}
+                alt={nomeDoPaciente(paciente)}
                 className="w-32 h-32 rounded-full object-cover border-4 border-white shadow-xl"
               />
             ) : (
               <div className="w-32 h-32 rounded-full bg-gradient-to-br from-cyan-500 to-teal-500 flex items-center justify-center text-white font-bold text-4xl shadow-xl border-4 border-white">
-                {paciente.nome_completo?.charAt(0).toUpperCase()}
+                {inicialDoPaciente(paciente)}
               </div>
             )}
 
@@ -92,8 +93,9 @@ export default function ProntuarioFichaPaciente({ paciente }) {
               <div className="flex items-start justify-between mb-4">
                 <div>
                   <h2 className="text-3xl font-bold text-slate-800 mb-2">
-                    {paciente.nome_completo}
+                    {nomeDoPaciente(paciente)}
                   </h2>
+                  {nomeSocial(paciente) && <p className="text-sm text-slate-600 mb-1">Nome civil: {paciente.nome_completo}</p>}
                   {idade !== null && (
                     <p className="text-lg text-slate-600">
                       {idade} anos
@@ -406,7 +408,7 @@ export default function ProntuarioFichaPaciente({ paciente }) {
             <CheckCircle2 className="w-4 h-4 text-blue-600" />
             <span>
               As cobranças e comunicações financeiras serão direcionadas ao responsável: <strong>
-                {paciente.responsavel_financeiro_tipo === 'proprio_paciente' || paciente.eh_proprio_responsavel_financeiro ? paciente.nome_completo :
+                {paciente.responsavel_financeiro_tipo === 'proprio_paciente' || paciente.eh_proprio_responsavel_financeiro ? nomeDoPaciente(paciente) :
                   paciente.responsavel_financeiro_tipo === 'responsavel_legal' ? paciente.nome_responsavel_legal :
                     paciente.nome_responsavel_financeiro || 'Não definido'}
               </strong>

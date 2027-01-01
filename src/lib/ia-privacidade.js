@@ -16,6 +16,8 @@ const PADROES = [
 
 export function criarMascara(paciente = {}) {
   const pessoas = [
+    // O nome social vem antes: é ele que volta na resposta.
+    ['[PACIENTE]', paciente.nome_social],
     ['[PACIENTE]', paciente.nome_completo],
     ['[RESPONSAVEL_LEGAL]', paciente.nome_responsavel_legal],
     ['[RESPONSAVEL_FINANCEIRO]', paciente.nome_responsavel_financeiro],

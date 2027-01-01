@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 import { base44 } from "@/api/base44Client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -355,7 +356,7 @@ Gere o relatório agora:`;
         conteudo: response,
         metadata: {
           tipo_label: tiposRelatorio[tipoRelatorio].label,
-          paciente_nome: paciente.nome_completo,
+          paciente_nome: nomeDoPaciente(paciente),
           arquivos_incluidos: arquivosSelecionados.map(a => a.nome),
           instrucao_personalizada: tipoRelatorio === 'personalizado' ? instrucaoPersonalizada : null
         }
@@ -370,7 +371,7 @@ Gere o relatório agora:`;
         ...novoRelatorio,
         tipoLabel: tiposRelatorio[tipoRelatorio].label,
         data_geracao: new Date().toISOString(),
-        paciente_nome: paciente.nome_completo,
+        paciente_nome: nomeDoPaciente(paciente),
         arquivos_incluidos: arquivosSelecionados.map(a => a.nome)
       };
 
@@ -424,7 +425,7 @@ Gere o relatório agora:`;
     if (!relatorioAtual) return;
 
     const timestamp = format(new Date(), 'yyyyMMdd_HHmmss');
-    const filenameBase = `relatorio_${relatorioAtual.tipo_relatorio || relatorioAtual.tipo}_${paciente.nome_completo}_${timestamp}`;
+    const filenameBase = `relatorio_${relatorioAtual.tipo_relatorio || relatorioAtual.tipo}_${nomeDoPaciente(paciente)}_${timestamp}`;
 
     const cabecalho = `CLINICARE PRO - RELATÓRIO MÉDICO
 Tipo: ${relatorioAtual.tipoLabel || relatorioAtual.metadata?.tipo_label}

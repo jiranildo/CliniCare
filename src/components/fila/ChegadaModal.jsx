@@ -11,6 +11,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { cn } from '@/lib/utils';
 import { PRIORIDADES, prioridadeSugerida } from '@/lib/modulos/fila';
 import { profissionalInicial, QUALQUER_PROFISSIONAL } from '@/lib/modulos/equipe-paciente';
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 const semAcento = (t) => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -33,7 +34,7 @@ export function ChegadaModal({ consulta, pacientes, esperados = [], aoFechar, ao
   const prioridade = prioridadeEscolhida || prioridadeSugerida(paciente?.data_nascimento);
   // Quem tem consulta hoje entra na fila com ela, e não com uma segunda.
   const marcada = consulta || esperados.find((a) => a.paciente_id === escolhido);
-  const achados = busca.trim() ? pacientes.filter((p) => semAcento(p.nome_completo).includes(semAcento(busca.trim()))).slice(0, 8) : [];
+  const achados = busca.trim() ? pacientes.filter((p) => semAcento(`${nomeDoPaciente(p)} ${p.nome_completo}`).includes(semAcento(busca.trim()))).slice(0, 8) : [];
 
   const salvar = async (e) => {
     e.preventDefault();
@@ -64,7 +65,7 @@ export function ChegadaModal({ consulta, pacientes, esperados = [], aoFechar, ao
           {escolhido ? (
             <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
               <div className="min-w-0">
-                <p className="font-bold text-slate-800">{paciente?.nome_completo || consulta?.paciente_nome}</p>
+                <p className="font-bold text-slate-800">{nomeDoPaciente(paciente) || consulta?.paciente_nome}</p>
                 <p className="text-xs text-slate-500">
                   {marcada ? `Consulta às ${marcada.horario} · ${marcada.profissional_nome || QUALQUER_PROFISSIONAL}` : 'Sem consulta marcada para hoje'}
                 </p>
@@ -79,7 +80,7 @@ export function ChegadaModal({ consulta, pacientes, esperados = [], aoFechar, ao
                   {achados.map((p) => (
                     <li key={p.id}>
                       <button type="button" onClick={() => setEscolhido(p.id)} className="w-full text-left px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                        {p.nome_completo}
+                        {nomeDoPaciente(p)}
                         {p.telefone && <span className="block text-xs font-normal text-slate-500">{p.telefone}</span>}
                       </button>
                     </li>

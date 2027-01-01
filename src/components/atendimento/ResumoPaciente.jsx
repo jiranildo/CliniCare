@@ -9,6 +9,7 @@ import { idadeEmAnos } from '@/lib/ia-privacidade';
 import { alertasDoPaciente, RASCUNHO } from '@/lib/modulos/atendimento';
 import { useLista } from '@/lib/modulos/use-dados';
 import { cn } from '@/lib/utils';
+import { inicialDoPaciente, nomeDoPaciente, nomeSocial } from '@/lib/modulos/nome-paciente';
 
 /** Quem é o paciente, o que exige cuidado e o que foi feito antes. */
 export function ResumoPaciente({ paciente, evolucoes, atual, agendamento }) {
@@ -24,9 +25,10 @@ export function ResumoPaciente({ paciente, evolucoes, atual, agendamento }) {
           <div className="flex items-center gap-3">
             {paciente.foto_url
               ? <ArquivoImagem caminho={paciente.foto_url} alt="" className="w-12 h-12 rounded-full object-cover flex-shrink-0" />
-              : <span aria-hidden="true" className="w-12 h-12 rounded-full bg-[#e1e9f5] text-[#1B365D] font-black flex items-center justify-center flex-shrink-0">{paciente.nome_completo?.charAt(0).toUpperCase()}</span>}
+              : <span aria-hidden="true" className="w-12 h-12 rounded-full bg-[#e1e9f5] text-[#1B365D] font-black flex items-center justify-center flex-shrink-0">{inicialDoPaciente(paciente)}</span>}
             <div className="min-w-0">
-              <h2 className="font-black text-slate-900 break-words">{paciente.nome_completo}</h2>
+              <h2 className="font-black text-slate-900 break-words">{nomeDoPaciente(paciente)}</h2>
+              {nomeSocial(paciente) && <p className="text-xs text-slate-500">Nome civil: {paciente.nome_completo}</p>}
               <p className="text-xs text-slate-500">{[idade != null && `${idade} ${idade === 1 ? 'ano' : 'anos'}`, paciente.convenio].filter(Boolean).join(' · ')}</p>
             </div>
           </div>

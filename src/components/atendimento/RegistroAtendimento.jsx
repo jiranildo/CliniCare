@@ -8,6 +8,7 @@ import { useDitado } from '@/components/atendimento/useDitado';
 import { Abas, Painel } from '@/components/common/Blocos';
 import { CLASSE_CAMPO } from '@/components/common/FormularioModal';
 import { FichaEspecialidade } from '@/components/especialidades/FichaEspecialidade';
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 import ProntuarioDentesTab from '@/components/prontuarios/ProntuarioDentesTab';
 import ProntuarioDocumentosTab from '@/components/prontuarios/ProntuarioDocumentosTab';
 import { Button } from '@/components/ui/button';
@@ -49,7 +50,7 @@ export function RegistroAtendimento({ paciente, agendamento, evolucao, evolucoes
   const pode = usePode();
   const [formData, setFormData] = useState({
     paciente_id: paciente.id,
-    paciente_nome: paciente.nome_completo,
+    paciente_nome: nomeDoPaciente(paciente),
     profissional_id: user?.id || '',
     profissional_nome: user?.full_name || '',
     agendamento_id: agendamento?.id || '',

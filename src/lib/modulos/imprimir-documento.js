@@ -3,9 +3,11 @@ import { escaparHtml as e } from '../ia-privacidade.js';
 /** Página A4 do documento emitido: usa só o que foi guardado na emissão. */
 export function paginaDoDocumento(doc) {
   const m = doc.emissor || {};
+  const nome = doc.paciente_nome_social || doc.paciente_nome;
+  const civil = doc.paciente_nome_social && doc.mostrar_nome_civil !== false ? ` · Nome civil: ${e(doc.paciente_nome)}` : '';
   const data = new Date(doc.created_at).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
   const contato = [m.endereco, [m.cidade, m.estado].filter(Boolean).join('/'), m.telefone].filter(Boolean).join(' · ');
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${e(doc.titulo)} - ${e(doc.paciente_nome)}</title><style>
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${e(doc.titulo)} - ${e(nome)}</title><style>
 @page { size: A4; margin: 20mm 18mm; @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 9pt Arial, sans-serif; color: #444; } }
 body { font: 12pt/1.6 Arial, sans-serif; color: #111; margin: 0; }
 header { text-align: center; border-bottom: 1px solid #999; padding-bottom: 10px; }
@@ -18,7 +20,7 @@ h1 { font-size: 14pt; text-align: center; margin: 28px 0; text-transform: upperc
 <header><strong>${e(m.empresa)}</strong>${m.documento ? `<div>${e(m.documento)}</div>` : ''}${contato ? `<div>${e(contato)}</div>` : ''}</header>
 ${doc.cancelado_em ? `<p class="cancelado">DOCUMENTO CANCELADO: ${e(doc.cancelado_motivo)}</p>` : ''}
 <h1>${e(doc.titulo)}</h1>
-<p class="paciente">Paciente: <strong>${e(doc.paciente_nome)}</strong>${doc.paciente_cpf ? ` · CPF ${e(doc.paciente_cpf)}` : ''}</p>
+<p class="paciente">Paciente: <strong>${e(nome)}</strong>${civil}${doc.paciente_cpf ? ` · CPF ${e(doc.paciente_cpf)}` : ''}</p>
 <div class="texto">${e(doc.conteudo)}</div>
 <p>${m.cidade ? `${e(m.cidade)}, ` : ''}${e(data)}.</p>
 <div class="assinatura">${e(m.profissional)}<br>${m.especialidade ? `${e(m.especialidade)}<br>` : ''}${m.registro ? e(m.registro) : 'Registro: ____________'}</div>

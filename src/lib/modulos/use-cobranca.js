@@ -3,6 +3,7 @@ import { base44 } from '@/api/base44Client';
 import { toast } from '@/components/ui/use-toast';
 import { vencida } from '@/lib/datas';
 import { linkDoWhatsApp } from './agenda';
+import { nomeDoPaciente } from './nome-paciente';
 import { pagadorDe, textoDaCobranca } from './recibos';
 import { useLista } from './use-dados';
 
@@ -17,7 +18,7 @@ export function useCobranca() {
     }
     const pagador = pagadorDe(paciente);
     const mensagem = textoDaCobranca({
-      paciente: paciente.nome_completo, pagador, valor, vencimento, empresa: clinica?.nome, chavePix: clinica?.chave_pix, atrasado: vencida(vencimento),
+      paciente: nomeDoPaciente(paciente), pagador, valor, vencimento, empresa: clinica?.nome, chavePix: clinica?.chave_pix, atrasado: vencida(vencimento),
     });
     const whatsapp = linkDoWhatsApp(pagador.telefone, mensagem) || linkDoWhatsApp(paciente.telefone, mensagem);
     const email = pagador.email || paciente.email;

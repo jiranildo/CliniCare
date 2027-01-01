@@ -20,6 +20,7 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { MeusRecibos } from "@/components/portal/MeusRecibos";
 import { paraData, vencida } from '@/lib/datas';
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 export default function MeusPagamentos() {
   const [paciente, setPaciente] = useState(null);
@@ -197,7 +198,7 @@ export default function MeusPagamentos() {
           <div className="flex-1">
             <h1 className="text-3xl font-bold text-slate-800">Meus Pagamentos</h1>
             <p className="text-slate-500 mt-1">
-              {isAdmin ? `🔐 Visualizando como: ${paciente.nome_completo}` : 'Acompanhe suas finanças'}
+              {isAdmin ? `🔐 Visualizando como: ${nomeDoPaciente(paciente)}` : 'Acompanhe suas finanças'}
             </p>
           </div>
         </div>

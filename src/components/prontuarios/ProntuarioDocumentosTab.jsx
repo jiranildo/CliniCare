@@ -8,12 +8,14 @@ import { base44 } from '@/api/base44Client';
 import { toast } from '@/components/ui/use-toast';
 import { useAuth } from '@/lib/AuthContext';
 import { AssinarDocumento } from '@/components/prontuarios/AssinarDocumento';
+import { PaletaFonetica } from '@/components/especialidades/CampoFonetico';
 import { NovaReceita } from '@/components/prontuarios/NovaReceita';
 import { validarAssinado } from '@/lib/arquivos';
 import { hojeISO } from '@/lib/datas';
 import { relatorioDoPeriodo } from '@/lib/modulos/atendimento';
 import { modelosDoUso, modelosPara, preencher, valoresDasVariaveis } from '@/lib/modulos/especialidades';
 import { imprimirDocumento } from '@/lib/modulos/imprimir-documento';
+import { nomeSocial } from '@/lib/modulos/nome-paciente';
 import { tipoReceita } from '@/lib/modulos/receita';
 import { useGravar, useLista, usePode } from '@/lib/modulos/use-dados';
 import { isAdminRole } from '@/lib/rbac/access-control';
@@ -36,6 +38,7 @@ function NovoDocumento({ paciente, evolucao, inicial, aoEmitir, aoFechar }) {
   const modelos = modelosPara(modelosDoUso(linhas, tipos, 'documento'), user?.especialidades);
   const [dados, setDados] = useState({ modelo: '', tipo: '', titulo: '', conteudo: '', ...inicial });
   const [noPortal, setNoPortal] = useState(false);
+  const [nomeCivil, setNomeCivil] = useState(true);
   const texto = useRef(null);
   const trechos = Object.entries(TRECHOS).filter(([c]) => evolucao?.[c]?.trim());
   const [preenchido, setPreenchido] = useState('');
@@ -55,7 +58,8 @@ function NovoDocumento({ paciente, evolucao, inicial, aoEmitir, aoFechar }) {
     setEstado({ enviando: true, erro: '' });
     try {
       await aoEmitir({ paciente_id: paciente.id, tipo: dados.tipo, titulo: dados.titulo, conteudo: dados.conteudo,
-        evolucao_id: evolucao?.id || null, liberado_em: noPortal ? new Date().toISOString() : null });
+        evolucao_id: evolucao?.id || null, liberado_em: noPortal ? new Date().toISOString() : null,
+        ...(nomeSocial(paciente) && { mostrar_nome_civil: nomeCivil }) });
       aoFechar();
     } catch (err) {
       setEstado({ enviando: false, erro: err.message || 'Não foi possível emitir.' });
@@ -106,6 +110,13 @@ function NovoDocumento({ paciente, evolucao, inicial, aoEmitir, aoFechar }) {
           <label className="block"><span className={rotulo}>Texto *</span>
             <textarea ref={texto} required rows={14} value={dados.conteudo} onChange={mudar('conteudo')} className={CLASSE_CAMPO} />
           </label>
+          {/^fono/i.test(user?.especialidade || '') && <PaletaFonetica caixa={texto} valor={dados.conteudo} mudar={(conteudo) => setDados((d) => ({ ...d, conteudo }))} />}
+          {nomeSocial(paciente) && (
+            <label className="flex items-start gap-2 text-sm text-slate-700">
+              <input type="checkbox" className="mt-1" checked={nomeCivil} onChange={(e) => setNomeCivil(e.target.checked)} />
+              <span>Imprimir também o nome civil<span className="block text-xs text-slate-500">O documento sai com o nome social. Deixe marcado quando quem recebe precisa conferir a identidade, como farmácia, convênio ou empregador; desmarque nos outros casos, como a escola.</span></span>
+            </label>
+          )}
           <label className="flex items-start gap-2 text-sm text-slate-700">
             <input type="checkbox" className="mt-1" checked={noPortal} onChange={(e) => setNoPortal(e.target.checked)} />
             <span>Mostrar no portal do paciente{!paciente.acesso_plataforma_ativo && <span className="text-slate-500"> (o acesso deste paciente ao portal ainda não foi liberado no cadastro)</span>}</span>

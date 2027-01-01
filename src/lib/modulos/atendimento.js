@@ -1,5 +1,6 @@
 import { paraData, paraISO } from '../datas.js';
 import { fichaEmTexto } from './especialidades.js';
+import { nomeDoPaciente } from './nome-paciente.js';
 
 /** Registro do atendimento e relatórios. Quem garante as regras é concluir_atendimento e guard_evolucoes em supabase/schema.sql. */
 export const RASCUNHO = 'rascunho';
@@ -36,7 +37,7 @@ export function relatorioDoPeriodo({ paciente, evolucoes, complementos = [], de,
   return {
     total: linhas.length,
     texto: [
-      `Paciente: ${paciente.nome_completo}${paciente.data_nascimento ? `, nascimento em ${dia(paciente.data_nascimento)}` : ''}.`,
+      `Paciente: ${nomeDoPaciente(paciente)}${paciente.data_nascimento ? `, nascimento em ${dia(paciente.data_nascimento)}` : ''}.`,
       `Período: ${dia(de)} a ${dia(ate)}. Atendimentos: ${linhas.length}.`,
       ...blocos,
       'Conclusão: ',

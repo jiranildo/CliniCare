@@ -31,6 +31,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { toast } from '@/components/ui/use-toast';
 import { EscolhaHorario } from '@/components/agenda/EscolhaHorario';
 import { profissionalInicial, QUALQUER_PROFISSIONAL } from '@/lib/modulos/equipe-paciente';
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 export default function AgendamentoModal({ agendamento, pacientes, onClose }) {
   const queryClient = useQueryClient();
@@ -161,7 +162,7 @@ export default function AgendamentoModal({ agendamento, pacientes, onClose }) {
     // Clean payload to match database schema
     const dataToSave = {
       paciente_id: formData.paciente_id,
-      paciente_nome: pacientes.find(p => p.id === formData.paciente_id)?.nome_completo || formData.paciente_nome || '',
+      paciente_nome: nomeDoPaciente(pacientes.find(p => p.id === formData.paciente_id)) || formData.paciente_nome || '',
       profissional_id: formData.profissional_id || null,
       profissional_nome: profissionais.find(p => p.id === formData.profissional_id)?.full_name || formData.profissional_nome || '',
       data: formData.data,
@@ -185,7 +186,7 @@ export default function AgendamentoModal({ agendamento, pacientes, onClose }) {
     setFormData({
       ...formData,
       paciente_id: pacienteId,
-      paciente_nome: paciente?.nome_completo || '',
+      paciente_nome: nomeDoPaciente(paciente) || '',
       valor: paciente?.valor_sessao || 0
     });
   };
@@ -266,7 +267,7 @@ export default function AgendamentoModal({ agendamento, pacientes, onClose }) {
                 <SelectContent>
                   {pacientes.map(p => (
                     <SelectItem key={p.id} value={p.id}>
-                      {p.nome_completo}
+                      {nomeDoPaciente(p)}
                     </SelectItem>
                   ))}
                 </SelectContent>

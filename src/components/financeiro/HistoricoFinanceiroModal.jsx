@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { FileText, DollarSign, Calendar, CheckCircle2, Clock, AlertCircle } from "lucide-react";
 import { paraData } from '@/lib/datas';
+import { nomeDoPaciente } from '@/lib/modulos/nome-paciente';
 
 export default function HistoricoFinanceiroModal({ paciente, pagamentos, notasFiscais, onClose }) {
     const pagamentosPaciente = pagamentos.filter(p => p.paciente_id === paciente.id);
@@ -28,7 +29,7 @@ export default function HistoricoFinanceiroModal({ paciente, pagamentos, notasFi
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2 text-xl font-bold text-slate-800">
                         <FileText className="w-5 h-5 text-cyan-600" />
-                        Histórico Financeiro - {paciente.nome_completo}
+                        Histórico Financeiro - {nomeDoPaciente(paciente)}
                     </DialogTitle>
                 </DialogHeader>
 
