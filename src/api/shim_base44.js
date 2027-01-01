@@ -12,7 +12,7 @@ import {
   makeId,
   nowISO,
 } from './localStore';
-import { BUCKET, caminhoNoBucket, linkDireto, montarCaminho, tipoDoArquivo, validarArquivo } from '@/lib/arquivos';
+import { BUCKET, caminhoNoBucket, linkDireto, montarCaminho, regraDoAnexo, tipoDoArquivo, validarArquivo } from '@/lib/arquivos';
 import { combina, numeroDigitado, padroes } from '@/lib/busca-global';
 import { criarMascara } from '@/lib/ia-privacidade';
 import { definirEquipe, filtrarPorAcesso, importarPacientes, validarAcesso, vincularAtendimento } from './localAcessos';
@@ -941,6 +941,16 @@ export const base44 = {
       if (error) throw error;
       return caminho;
     },
+    /** Envia o arquivo e cria o anexo no prontuário. Se o registro falhar, o arquivo não fica solto. */
+    anexar: async ({ file, ...campos }) => {
+      const caminho = await base44.arquivos.enviar({ pacienteId: campos.paciente_id, tipo: regraDoAnexo(file), file });
+      try {
+        return await base44.entities.PacienteArquivo.create({ nome: file.name, caminho, tipo: tipoDoArquivo(file), tamanho: file.size, ...campos });
+      } catch (e) {
+        await base44.arquivos.remover(caminho).catch(() => {});
+        throw e;
+      }
+    },
     /** Link temporário (1 hora). Pedidos simultâneos viram uma única chamada. */
     link: (valor) => {
       const caminho = caminhoNoBucket(valor);
@@ -1144,9 +1154,9 @@ export const base44 = {
     enviarLembrete: (agendamento_id) => chamarServidor('whatsapp', { acao: 'lembrete', agendamento_id }),
   },
 
-  /** Gravação da sessão. Fora das entidades comuns de propósito: a transcrição não pode ir para a auditoria. */
+  /** Autorização para gravar a conversa e transcrição. O áudio e o texto são anexos do prontuário (PacienteArquivo). */
   gravacao: {
-    /** A autorização em vigor do atendimento, com a transcrição. Só quem gravou recebe. */
+    /** A autorização em vigor do atendimento. Só quem gravou recebe. */
     daEvolucao: async (evolucao) => {
       const { data, error } = await supabase.from('sessao_gravacoes').select('*').eq('evolucao_id', evolucao).is('retirada_em', null).order('autorizado_em', { ascending: false }).limit(1);
       if (error) throw error;
@@ -1157,16 +1167,24 @@ export const base44 = {
       if (error) throw explicarErro(error);
       return data;
     },
-    atualizar: async (id, dados) => {
-      const { data, error } = await supabase.from('sessao_gravacoes').update(dados).eq('id', id).select('id');
+    /** O paciente voltou atrás: apaga os áudios desta autorização, e o banco apaga os registros e as transcrições. */
+    retirar: async (id) => {
+      const { data: audios, error: falha } = await supabase.from('paciente_arquivos').select('caminho').eq('gravacao_id', id);
+      if (falha) throw explicarErro(falha);
+      await Promise.all(audios.map((a) => base44.arquivos.remover(a.caminho)));
+      const { data, error } = await supabase.from('sessao_gravacoes').update({ retirada_em: new Date().toISOString() }).eq('id', id).select('id');
       if (error) throw explicarErro(error);
       if (!data.length) throw new Error('Você não tem mais acesso a esta gravação.');
     },
-    transcrever: async (id, { audio, segundos }) => {
+    /** Transcreve um áudio já guardado no prontuário. O texto é guardado junto dele pelo servidor. */
+    transcrever: async (arquivo) => {
+      const link = await base44.arquivos.link(arquivo.caminho);
+      const r = link && await fetch(link).catch(() => null);
+      if (!r?.ok) throw new Error('O áudio não foi encontrado. Confira a conexão e tente de novo.');
       const corpo = new FormData();
-      corpo.append('gravacao_id', id);
-      corpo.append('segundos', String(segundos));
-      corpo.append('audio', audio, 'trecho');
+      corpo.append('arquivo_id', arquivo.id);
+      corpo.append('segundos', String(arquivo.segundos || 1));
+      corpo.append('audio', new Blob([await r.arrayBuffer()], { type: arquivo.tipo }), 'audio');
       return (await chamarServidor('transcrever', corpo)).texto;
     },
   },

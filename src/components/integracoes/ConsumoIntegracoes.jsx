@@ -54,9 +54,9 @@ export function ConsumoIntegracoes({ configs }) {
         ]} />
       </Painel>
       <Painel titulo="Transcrição por usuário, neste mês">
-        <Tabela linhas={c?.transcricao_usuarios || []} carregando={isLoading} vazio="Nenhuma sessão transcrita neste mês." colunas={[
+        <Tabela linhas={c?.transcricao_usuarios || []} carregando={isLoading} vazio="Nenhum áudio transcrito neste mês." colunas={[
           { titulo: 'Usuário', valor: (u) => <span className="font-semibold text-slate-800">{u.nome}</span> },
-          { titulo: 'Sessões', valor: (u) => n(u.sessoes), direita: true },
+          { titulo: 'Áudios', valor: (u) => n(u.sessoes), direita: true },
           { titulo: 'Minutos', valor: (u) => usoDoLimite(minutos(u.segundos), de('transcricao')?.limite_usuario_mes).texto.replace(' usados, sem limite', ''), direita: true },
         ]} />
       </Painel>

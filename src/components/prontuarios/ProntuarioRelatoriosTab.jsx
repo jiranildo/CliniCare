@@ -37,6 +37,8 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import ReactMarkdown from "react-markdown";
 import html2pdf from 'html2pdf.js';
+import { ComplementoGravado } from '@/components/atendimento/GravadorRelato';
+import { juntar } from '@/lib/modulos/gravacao';
 import { toast } from "@/components/ui/use-toast";
 import { REGRAS } from "@/lib/arquivos";
 import { escaparHtml, idadeEmAnos } from "@/lib/ia-privacidade";
@@ -46,6 +48,7 @@ import { fichaEmTexto } from '@/lib/modulos/especialidades';
 export default function ProntuarioRelatoriosTab({ paciente, anamneses, evolucoes }) {
   const [tipoRelatorio, setTipoRelatorio] = useState('resumo');
   const [instrucaoPersonalizada, setInstrucaoPersonalizada] = useState('');
+  const [complemento, setComplemento] = useState('');
   const [gerandoRelatorio, setGerandoRelatorio] = useState(false);
   const [relatorioAtual, setRelatorioAtual] = useState(null);
   const [showVisualizacao, setShowVisualizacao] = useState(false);
@@ -326,7 +329,13 @@ ${contextoEvolucoes}
 ${contextoArquivos}
 
 ${contextoArquivosSelecionados}
+${complemento.trim() ? `
+## COMPLEMENTO DO PROFISSIONAL PARA ESTE RELATÓRIO
 
+Incorpore estas informações ao relatório. Se divergirem do prontuário, use as do complemento e aponte a divergência.
+
+${complemento.trim()}
+` : ''}
 ---
 
 ${instrucoesPorTipo[tipoRelatorio]}
@@ -358,12 +367,14 @@ Gere o relatório agora:`;
           tipo_label: tiposRelatorio[tipoRelatorio].label,
           paciente_nome: nomeDoPaciente(paciente),
           arquivos_incluidos: arquivosSelecionados.map(a => a.nome),
-          instrucao_personalizada: tipoRelatorio === 'personalizado' ? instrucaoPersonalizada : null
+          instrucao_personalizada: tipoRelatorio === 'personalizado' ? instrucaoPersonalizada : null,
+          complemento: complemento.trim() || null
         }
       };
 
       // Save report to DB
       await saveRelatorio.mutateAsync(novoRelatorio);
+      setComplemento('');
 
       // Just for viewing immediately (metadata structure is slightly different in filtered items vs local object)
       // We will refresh the list from DB anyway, but let's show viewing modal
@@ -570,6 +581,15 @@ Data: ${format(new Date(relatorioAtual.data_geracao || relatorioAtual.created_at
               />
             </div>
           )}
+
+          <div className="space-y-2">
+            <Label htmlFor="complemento-do-relatorio">Complemento (opcional)</Label>
+            <p className="text-xs text-slate-500">Diga ou digite o que não está nos atendimentos. A IA usa este texto junto com o prontuário.</p>
+            {!currentUser?.empresa?.suporte && (
+              <ComplementoGravado paciente={paciente} descricao="Relato para relatório" aoTranscrever={(t) => setComplemento((c) => juntar(c, t))} />
+            )}
+            <Textarea id="complemento-do-relatorio" value={complemento} onChange={(e) => setComplemento(e.target.value)} rows={5} placeholder="Ex.: evolução na escola, resposta à terapia, o que o destinatário precisa saber" />
+          </div>
 
           <div className="flex justify-end">
             <Button

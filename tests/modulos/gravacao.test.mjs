@@ -1,20 +1,20 @@
-/** Gravação da sessão sem rede nem microfone: gravador, função transcrever e regras do rascunho. */
+/** Gravação sem rede nem microfone: gravador, função transcrever e regras do texto organizado. */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { guardar } from '../../supabase/functions/_shared/cofre.ts';
 import { tratar } from '../../supabase/functions/transcrever/tratar.ts';
 import { criarGravador } from '../../src/lib/gravador.js';
-import { aplicarRascunho, autorizacaoVale, camposDaAutorizacao, lerRascunho, menorDeIdade, pedidoDeRascunho, tempo } from '../../src/lib/modulos/gravacao.js';
+import { aplicarRascunho, autorizacaoVale, camposDaAutorizacao, gravacoesDoAtendimento, lerRascunho, menorDeIdade, pedidoDeRascunho, tempo } from '../../src/lib/modulos/gravacao.js';
 
-const GRAV = '00000000-0000-0000-0000-000000000301';
+const ARQ = '00000000-0000-0000-0000-000000000301';
 const CLINICA = '00000000-0000-0000-0000-00000000000a';
 const json = (corpo, status = 200) => new Response(JSON.stringify(corpo), { status });
 const espera = (ms = 5) => new Promise((r) => { setTimeout(r, ms); });
 
-async function chamar({ gravacao = GRAV, segundos = '300', audio = new Blob(['a'.repeat(1000)], { type: 'audio/webm;codecs=opus' }), cabecalhos = { Authorization: 'Bearer t' }, permissao = true, visiveis = [{ id: GRAV }],
-  provedor = 'openai', modelo = 'gpt-transcribe', url_base: urlBase, primeiro = true, reserva, auditoria = json(null, 201), resposta = () => json({ text: ' Olá. ' }) } = {}) {
+async function chamar({ arquivo = ARQ, segundos = '300', audio = new Blob(['a'.repeat(1000)], { type: 'audio/webm;codecs=opus' }), cabecalhos = { Authorization: 'Bearer t' }, permissao = true, visiveis = [{ id: ARQ }],
+  provedor = 'openai', modelo = 'gpt-transcribe', url_base: urlBase, primeiro = true, reserva, auditoria = json(null, 201), guardou = () => new Response(null, { status: 204 }), resposta = () => json({ text: ' Olá. ' }) } = {}) {
   const dados = new FormData();
-  Object.entries({ gravacao_id: gravacao, segundos }).forEach(([c, v]) => dados.append(c, v));
+  Object.entries({ arquivo_id: arquivo, segundos }).forEach(([c, v]) => dados.append(c, v));
   if (audio) dados.append('audio', audio, 'trecho');
   const cifrado = await guardar(() => 'mestra', CLINICA, 'transcricao', { chave: 'segredo' });
   const chamadas = []; const logs = [];
@@ -28,25 +28,25 @@ async function chamar({ gravacao = GRAV, segundos = '300', audio = new Blob(['a'
         if (url.endsWith('has_permission')) return json(permissao);
         if (url.endsWith('clinica_atual')) return json(CLINICA);
         if (url.endsWith('/user')) return json({ id: 'u1' });
-        if (url.includes('sessao_gravacoes')) return json(visiveis);
+        if (url.includes('paciente_arquivos')) return json(visiveis);
         if (url.endsWith('transcricao_reservar')) return reserva || json({ id: 'uso', provedor, opcoes: { modelo, url_base: urlBase }, paciente_id: 'p1', primeiro, cifrado });
-        if (url.endsWith('transcricao_concluir')) return new Response(null, { status: 204 });
+        if (url.endsWith('transcricao_concluir')) return guardou();
         if (url.includes('audit_logs')) return auditoria;
         return resposta();
       },
     });
     const de = (t) => chamadas.filter((c) => c.url.includes(t));
-    return { status: r.status, corpo: await r.json(), logs: logs.join(), de, fora: chamadas.filter((c) => !c.url.startsWith('https://db')), concluir: de('transcricao_concluir').map((c) => JSON.parse(c.body).p_ok) };
+    return { status: r.status, corpo: await r.json(), logs: logs.join(), de, fora: chamadas.filter((c) => !c.url.startsWith('https://db')), concluir: de('transcricao_concluir').map((c) => JSON.parse(c.body).p_ok), textos: de('transcricao_concluir').map((c) => JSON.parse(c.body).p_texto) };
   } finally {
     console.error = original;
   }
 }
 
 describe('função transcrever', () => {
-  test('envia o trecho com a chave da empresa e devolve só o texto', async () => {
+  test('envia o áudio com a chave da empresa, guarda e devolve o texto', async () => {
     for (const [provedor, modelo, url, idioma, outro] of [['openai', 'gpt-transcribe', 'https://api.openai.com/v1', 'languages[]', 'language'], ['groq', 'whisper-large-v3', 'https://api.groq.com/openai/v1', 'language', 'languages[]'], ['compativel', 'x', 'https://ia.exemplo.com/v1', 'language', 'languages[]']]) {
       const r = await chamar({ provedor, modelo, url_base: 'https://ia.exemplo.com/v1' });
-      assert.deepEqual([r.status, r.corpo, r.concluir], [200, { texto: 'Olá.' }, [true]]);
+      assert.deepEqual([r.status, r.corpo, r.concluir, r.textos], [200, { texto: 'Olá.' }, [true], ['Olá.']]);
       const [c] = r.fora;
       assert.equal(c.url, `${url}/audio/transcriptions`);
       assert.deepEqual([c.headers.Authorization, c.redirect, c.body.get('model'), c.body.get(idioma), c.body.get(outro), c.body.get('file').name], ['Bearer segredo', 'manual', modelo, 'pt', null, 'trecho.webm']);
@@ -62,9 +62,16 @@ describe('função transcrever', () => {
     }
   });
   test('recusa pedido malformado', async () => {
-    for (const caso of [{ gravacao: 'x&id=eq.1' }, { audio: null }, { audio: new Blob(['x'], { type: 'text/html' }) }, { segundos: '0' }, { segundos: '9999' }, { segundos: 'x' }]) assert.equal((await chamar(caso)).status, 400);
+    for (const caso of [{ arquivo: 'x&id=eq.1' }, { audio: null }, { audio: new Blob(['x'], { type: 'text/html' }) }, { segundos: '0' }, { segundos: '1261' }, { segundos: 'x' }]) assert.equal((await chamar(caso)).status, 400);
   });
-  test('registra na auditoria só o primeiro trecho, sem conteúdo', async () => {
+  test('texto não guardado: tenta de novo e, se falhar, avisa', async () => {
+    let vez = 0;
+    const segunda = await chamar({ guardou: () => (vez++ ? new Response(null, { status: 204 }) : json({}, 500)) });
+    assert.deepEqual([segunda.status, segunda.concluir], [200, [true, true]]);
+    const nunca = await chamar({ guardou: () => json({}, 500) });
+    assert.deepEqual([nunca.status, /não foi guardado/.test(nunca.corpo.erro)], [502, true]);
+  });
+  test('registra na auditoria só a primeira tentativa, sem conteúdo', async () => {
     assert.equal((await chamar()).de('audit_logs').length, 1);
     assert.equal((await chamar({ primeiro: false })).de('audit_logs').length, 0);
   });
@@ -87,6 +94,8 @@ class Falso {
   static isTypeSupported = (t) => t.startsWith('audio/webm');
   constructor(fluxo, { mimeType }) { Object.assign(this, { mimeType, state: 'inactive' }); Falso.todos.push(this); }
   start() { this.state = 'recording'; }
+  pause() { this.state = 'paused'; }
+  resume() { this.state = 'recording'; }
   stop() { this.state = 'inactive'; setTimeout(() => { this.ondataavailable({ data: new Blob(['x']) }); this.onstop(); }, 1); }
 }
 function montar(t, enviar) {
@@ -112,6 +121,15 @@ describe('gravador', () => {
     assert.equal(g.parado(), false);
     await espera(20);
     assert.deepEqual([enviados, pista.parada, g.parado(), g.estado().segundos], [[3, 2], true, true, 5]);
+  });
+  test('o tempo em pausa não conta, nem quando para pausado', async (t) => {
+    const { g, enviados, passar } = montar(t);
+    await g.iniciar(); passar(1000); g.pausar(); passar(60_000); g.continuar(); passar(1000); g.pausar();
+    assert.deepEqual([g.estado().pausado, Falso.todos[0].state], [true, 'paused']);
+    passar(60_000); g.parar(); await espera(20);
+    assert.deepEqual([enviados, g.estado().segundos, g.estado().pausado, g.parado()], [[2], 2, false, true]);
+    await g.iniciar({ novo: true }); passar(4000); g.parar(); await espera(20);
+    assert.deepEqual([enviados, g.estado().segundos], [[2, 4], 4]);
   });
   test('falha guarda o trecho e espera a pessoa decidir', async (t) => {
     let falhar = true; const ok = [];
@@ -163,11 +181,19 @@ describe('autorização e rascunho', () => {
   test('resposta sem títulos não se perde, e frase que começa com a palavra não vira título', () => {
     assert.equal(lerRascunho('Texto solto.\nConduta verbal adequada.').evolucao, 'Texto solto.\nConduta verbal adequada.');
   });
-  test('o rascunho entra depois do que já estava escrito, sem trocar a queixa', () => {
-    const r = { queixa: 'nova', evolucao: 'B', conduta: null };
-    assert.deepEqual(aplicarRascunho({ queixa: 'minha', evolucao: 'A', conduta: 'C', x: 1 }, r), { queixa: 'minha', evolucao: 'A\n\nB', conduta: 'C', x: 1 });
-    assert.equal(aplicarRascunho({ queixa: '' }, r).queixa, 'nova');
+  test('o texto organizado troca o anterior, sem trocar a queixa nem apagar com vazio', () => {
+    const { ia_em: em, ...novo } = aplicarRascunho({ queixa: 'minha', evolucao: 'A', conduta: 'C', x: 1 }, { queixa: 'nova', evolucao: 'B', conduta: null });
+    assert.deepEqual(novo, { queixa: 'minha', evolucao: 'B', conduta: 'C', x: 1 });
+    assert.ok(em);
+    assert.deepEqual([aplicarRascunho({ queixa: '', ia_em: 'antes' }, { queixa: 'nova' }).queixa, aplicarRascunho({ ia_em: 'antes' }, {}).ia_em], ['nova', 'antes']);
   });
-  test('o pedido leva a transcrição e proíbe inventar', () => assert.match(pedidoDeRascunho({ transcricao: 'FALA' }), /Use só o que foi dito[\s\S]*FALA/));
+  test('o pedido leva as anotações e a conversa, e proíbe inventar', () => {
+    assert.match(pedidoDeRascunho({ descricao: 'ANOTEI', conduta: 'CASA', conversa: 'FALA' }), /Use só o que está abaixo[\s\S]*ANOTEI[\s\S]*CASA[\s\S]*FALA/);
+    assert.doesNotMatch(pedidoDeRascunho({ descricao: 'ANOTEI' }), /[Cc]onversa da sessão|undefined/);
+  });
+  test('gravações do atendimento, na ordem em que foram feitas', () => {
+    const l = [{ id: 3, origem: 'relato', evolucao_id: 'e', created_at: '3' }, { id: 1, origem: 'conversa', evolucao_id: 'e', created_at: '1' }, { id: 2, evolucao_id: 'e' }, { id: 4, origem: 'relato', evolucao_id: null }];
+    assert.deepEqual([gravacoesDoAtendimento(l, 'e').map((x) => x.id), gravacoesDoAtendimento(l, undefined)], [[1, 3], []]);
+  });
   test('tempo', () => assert.deepEqual([tempo(65), tempo(3725)], ['01:05', '1:02:05']));
 });

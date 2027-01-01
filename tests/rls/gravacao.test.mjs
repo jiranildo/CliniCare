@@ -1,4 +1,4 @@
-/** Gravação da sessão no banco: autorização, sigilo da transcrição, limite e aviso no prontuário. */
+/** Gravação no banco: autorização, áudio e transcrição no prontuário, limite e aviso. */
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { criarBanco } from '../apoio/banco.mjs';
@@ -6,7 +6,7 @@ import { criarBanco } from '../apoio/banco.mjs';
 const uuid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const U = { ADMIN: uuid(1), ANA: uuid(3), BIA: uuid(5), SEC: uuid(2), SUPER: uuid(9) };
 const PERFIL = { ADMIN: 'SUPER_ADMIN', ANA: 'PROFISSIONAL', BIA: 'PROFISSIONAL', SEC: 'SECRETARIA' };
-const ADULTO = uuid(101); const MENOR = uuid(102); const EV = uuid(201); const EV_MENOR = uuid(202); const G = uuid(301);
+const ADULTO = uuid(101); const MENOR = uuid(102); const EV = uuid(201); const EV_MENOR = uuid(202); const G = uuid(301); const F = uuid(401);
 let db; let A;
 
 async function passos(...lista) {
@@ -23,14 +23,17 @@ async function passos(...lista) {
   }
 }
 const recusa = (padrao, ...lista) => assert.rejects(passos(...lista), (e) => { assert.match(`${e.code} ${e.message}`, padrao); return true; });
-const autorizar = (quem = 'ANA', ev = EV, por = 'paciente', nome = 'Outro Nome', pac = ADULTO) => [quem, `insert into public.sessao_gravacoes (id, evolucao_id, paciente_id, autorizado_por, autorizado_nome, autorizado_forma, autorizado_em, transcricao, profissional_nome)
-  values ('${G}', '${ev}', '${pac}', '${por}', '${nome}', 'verbal', '2020-01-01', 'forjada', 'forjado') returning *`];
-const texto = (quem = 'ANA', t = 'conversa') => [quem, `update public.sessao_gravacoes set transcricao = '${t}' where id = '${G}' returning *`];
-const ler = (quem) => [quem, `select * from public.sessao_gravacoes`];
+const autorizar = (quem = 'ANA', ev = EV, por = 'paciente', nome = 'Outro Nome', pac = ADULTO) => [quem, `insert into public.sessao_gravacoes (id, evolucao_id, paciente_id, autorizado_por, autorizado_nome, autorizado_forma, autorizado_em, retirada_em, profissional_nome)
+  values ('${G}', '${ev}', '${pac}', '${por}', '${nome}', 'verbal', '2020-01-01', now(), 'forjado') returning *`];
+const audio = (origem = 'relato', { quem = 'ANA', ev = EV, id = F, grav = G, tipo = 'audio/webm', pac = ADULTO } = {}) => [quem, `insert into public.paciente_arquivos (id, paciente_id, evolucao_id, nome, caminho, tipo, origem, gravacao_id, segundos, transcricao, transcrito_em)
+  values ('${id}', '${pac}', ${ev ? `'${ev}'` : 'null'}, 'a.webm', 'pacientes/${pac}/prontuario/${id}.webm', '${tipo}', '${origem}', '${grav}', 300, 'forjada', now()) returning *`];
+const guardar = (t = 'texto falado') => ['BANCO', `select public.transcricao_concluir((select id from public.transcricao_uso where situacao = 'reservado'), true, '${t}')`];
+const ler = (quem) => [quem, 'select * from public.paciente_arquivos'];
+const retirar = ['ANA', "update public.sessao_gravacoes set retirada_em = '2020-01-01' returning *"];
 const concluir = ['ANA', `select public.concluir_atendimento('${EV}')`];
 const ligar = (limite = 100, extra = 'null') => ['BANCO', `with c as (insert into public.integracao_configs (clinica_id, servico, provedor, opcoes, limite_mes, limite_usuario_mes, ativo, aceite, chave_final) values ('${A}', 'transcricao', 'openai', '{"modelo":"m"}', ${limite}, ${extra}, true, true, 'wxyz') returning id, clinica_id)
   insert into public.integracao_segredos (clinica_id, config_id, cifrado) select clinica_id, id, 'segredo' from c`];
-const reservar = (segundos = 300, quem = 'ANA') => ['BANCO', `select public.transcricao_reservar('${A}', '${U[quem]}', '${G}', ${segundos}) r`];
+const reservar = (segundos = 300, quem = 'ANA', id = F) => ['BANCO', `select public.transcricao_reservar('${A}', '${U[quem]}', '${id}', ${segundos}) r`];
 
 before(async () => {
   db = await criarBanco();
@@ -48,7 +51,7 @@ after(() => db?.close());
 describe('autorização', () => {
   test('autor, nome do paciente e hora vêm do banco, e fica na auditoria', async () => {
     const [g] = await passos(autorizar());
-    assert.deepEqual([g.profissional_id, g.profissional_nome, g.autorizado_nome, g.transcricao, new Date(g.autorizado_em).getFullYear() > 2020], [U.ANA, 'ANA', 'Maria Silva', null, true]);
+    assert.deepEqual([g.profissional_id, g.profissional_nome, g.autorizado_nome, g.retirada_em, new Date(g.autorizado_em).getFullYear() > 2020], [U.ANA, 'ANA', 'Maria Silva', null, true]);
     const [a] = await passos(autorizar(), ['BANCO', "select details from public.audit_logs where action = 'GRAVACAO'"]);
     assert.match(a.details, /Autorização verbal/);
   });
@@ -70,29 +73,40 @@ describe('autorização', () => {
   });
 });
 
-describe('transcrição', () => {
-  test('só quem gravou lê e altera', async () => {
-    assert.equal((await passos(autorizar(), texto(), ler('ANA')))[0].transcricao, 'conversa');
-    for (const quem of ['BIA', 'SEC', 'ADMIN']) {
-      assert.deepEqual(await passos(autorizar(), texto(), ler(quem)), []);
-      assert.deepEqual(await passos(autorizar(), texto(quem)), []);
-    }
+describe('áudio e transcrição no prontuário', () => {
+  test('o relato do profissional não pede autorização; a conversa pede', async () => {
+    const [f] = await passos(audio());
+    assert.deepEqual([f.origem, f.gravacao_id, f.autorizado_por, f.transcricao, f.transcrito_em, f.enviado_por], ['relato', null, null, null, null, U.ANA]);
+    await recusa(/Não há autorização/, audio('conversa'));
+    await recusa(/Não há autorização/, autorizar(), retirar, audio('conversa'));
+    await recusa(/Não há autorização/, autorizar(), ['BANCO', "alter table public.sessao_gravacoes disable trigger user"], ['BANCO', "update public.sessao_gravacoes set autorizado_em = now() - interval '13 hours'"], audio('conversa'));
+    const [c] = await passos(autorizar(), audio('conversa'));
+    assert.deepEqual([c.gravacao_id, c.autorizado_por], [G, 'Maria Silva']);
+    await recusa(/precisa ser um áudio/, audio('relato', { tipo: 'video/mp4' }));
   });
-  test('retirar a autorização apaga o texto e encerra', async () => {
-    const retirar = ['ANA', "update public.sessao_gravacoes set retirada_em = '2020-01-01' returning *"];
-    const [g] = await passos(autorizar(), texto(), retirar);
-    assert.deepEqual([g.transcricao, new Date(g.retirada_em).getFullYear() > 2020], [null, true]);
-    await recusa(/já foi encerrada/, autorizar(), retirar, texto());
-    await recusa(/Não há autorização/, ligar(), autorizar(), retirar, reservar());
+  test('o relato para um relatório não precisa de atendimento', async () => assert.equal((await passos(audio('relato', { ev: null })))[0].evolucao_id, null));
+  test('o texto é guardado junto do áudio, para quem abre o prontuário', async () => {
+    const feito = [ligar(), audio(), reservar(), guardar()];
+    for (const quem of ['ANA', 'ADMIN']) assert.equal((await passos(...feito, ler(quem)))[0].transcricao, 'texto falado');
+    assert.deepEqual(await passos(...feito, ler('SEC')), []);
+    assert.deepEqual(await passos(...feito, ['ANA', "update public.paciente_arquivos set transcricao = 'outra' returning id"]), []);
   });
-  test('concluir apaga a transcrição e avisa no prontuário', async () => {
-    const nota = ['ANA', `select apoio_ia, (select transcricao from public.sessao_gravacoes) t from public.evolucoes where id = '${EV}'`];
-    const [so] = await passos(autorizar(), texto(), concluir, nota);
-    assert.match(so.apoio_ia, /^Sessão gravada com autorização verbal de Maria Silva em .* O áudio não foi guardado\.$/);
-    assert.equal(so.t, null);
-    const [com] = await passos(autorizar(), texto(), ['ANA', 'update public.sessao_gravacoes set rascunho_em = now()'], concluir, nota);
-    assert.match(com.apoio_ia, /revisado por ANA\.$/);
-    assert.equal((await passos(autorizar(), concluir, nota))[0].apoio_ia, null);
+  test('retirar a autorização apaga a conversa e mantém o relato', async () => {
+    const r = await passos(ligar(), autorizar(), audio('conversa'), reservar(), guardar(), audio('relato', { id: uuid(402) }), retirar, ler('ANA'));
+    assert.deepEqual(r.map((f) => f.origem), ['relato']);
+    await recusa(/já foi encerrada/, autorizar(), retirar, retirar);
+  });
+  test('concluir mantém o áudio e a transcrição e avisa no prontuário', async () => {
+    const nota = ['ANA', `select e.apoio_ia, a.transcricao t from public.evolucoes e left join public.paciente_arquivos a on a.evolucao_id = e.id where e.id = '${EV}'`];
+    const [conversa] = await passos(ligar(), autorizar(), audio('conversa'), reservar(), guardar(), concluir, nota);
+    assert.match(conversa.apoio_ia, /^Sessão gravada com autorização verbal de Maria Silva em .*\. Áudio transcrito por inteligência artificial\. O áudio e a transcrição estão nos anexos deste atendimento\.$/);
+    assert.equal(conversa.t, 'texto falado');
+    const marcar = ['ANA', `update public.evolucoes set ia_em = '2020-01-01' where id = '${EV}' returning ia_em`];
+    const [relato] = await passos(ligar(), audio(), reservar(), guardar(), marcar, ['ANA', `update public.evolucoes set ia_em = null where id = '${EV}'`], concluir, nota);
+    assert.match(relato.apoio_ia, /^Áudio transcrito .* Texto escrito com apoio de inteligência artificial e revisado por ANA\.$/);
+    assert.ok(new Date((await passos(marcar))[0].ia_em).getFullYear() > 2020);
+    assert.equal((await passos(autorizar(), audio(), concluir, nota))[0].apoio_ia, null);
+    await recusa(/concluído/, audio(), concluir, ['ANA', 'delete from public.paciente_arquivos']);
   });
   test('o aviso não pode ser escrito pelo navegador', async () => {
     assert.equal((await passos(['ANA', `update public.evolucoes set apoio_ia = 'forjado' where id = '${EV}' returning apoio_ia`]))[0].apoio_ia, null);
@@ -103,27 +117,29 @@ describe('transcrição', () => {
 });
 
 describe('limite e funções internas', () => {
-  test('sem serviço ativo, sem autorização ou depois de 12 horas: recusa', async () => {
-    await recusa(/não está ativa/, autorizar(), reservar());
-    await recusa(/Não há autorização/, ligar(), reservar());
-    await recusa(/Não há autorização/, ligar(), autorizar(), reservar(300, 'BIA'));
-    await recusa(/Não há autorização/, ligar(), autorizar(), ['BANCO', "update public.sessao_gravacoes set autorizado_em = now() - interval '13 hours'"], reservar());
-    await recusa(/Não há autorização/, ligar(), autorizar(), texto(), concluir, reservar());
+  const outro = uuid(402);
+  test('recusa sem serviço, de outra pessoa, repetido ou de atendimento concluído', async () => {
+    await recusa(/não está ativa/, audio(), reservar());
+    await recusa(/Só quem gravou/, ligar(), audio(), reservar(300, 'BIA'));
+    await recusa(/Só quem gravou/, ligar(), reservar());
+    await recusa(/já está sendo transcrito/, ligar(), audio(), reservar(), reservar());
+    await recusa(/já foi transcrito/, ligar(), audio(), reservar(), guardar(), reservar());
+    await recusa(/já foi concluído/, ligar(), audio(), concluir, reservar());
   });
   test('conta em minutos, pela empresa e por usuário; erro não conta', async () => {
-    const [{ r }] = await passos(ligar(10), autorizar(), reservar());
+    const [{ r }] = await passos(ligar(10), audio(), reservar());
     assert.deepEqual([r.primeiro, r.cifrado, r.paciente_id], [true, 'segredo', ADULTO]);
-    assert.equal((await passos(ligar(10), autorizar(), reservar(), reservar()))[0].r.primeiro, false);
-    await recusa(/mensal de transcrição da empresa/, ligar(10), autorizar(), reservar(), reservar(), reservar(1));
-    await recusa(/seu limite mensal/, ligar(100, 5), autorizar(), reservar(), reservar(1));
-    await passos(ligar(5), autorizar(), reservar(), ['BANCO', 'select public.transcricao_concluir((select id from public.transcricao_uso), false)'], reservar());
+    await recusa(/mensal de transcrição da empresa/, ligar(5), audio(), audio('relato', { id: outro }), reservar(), reservar(1, 'ANA', outro));
+    await recusa(/seu limite mensal/, ligar(100, 5), audio(), audio('relato', { id: outro }), reservar(), reservar(1, 'ANA', outro));
+    const [de] = await passos(ligar(5), audio(), reservar(), ['BANCO', 'select public.transcricao_concluir((select id from public.transcricao_uso), false)'], reservar());
+    assert.equal(de.r.primeiro, false);
   });
   test('o consumo aparece para quem cuida das integrações', async () => {
-    const [{ c }] = await passos(ligar(), autorizar(), reservar(), reservar(60), ['ADMIN', 'select public.integracoes_consumo() c']);
-    assert.deepEqual([c.transcricao, c.transcricao_usuarios[0].nome, c.transcricao_usuarios[0].sessoes], [360, 'ANA', 1]);
-    assert.deepEqual(await passos(ligar(), autorizar(), reservar(), ['ANA', 'select * from public.transcricao_uso']), []);
+    const [{ c }] = await passos(ligar(), audio(), audio('relato', { id: outro }), reservar(), reservar(60, 'ANA', outro), ['ADMIN', 'select public.integracoes_consumo() c']);
+    assert.deepEqual([c.transcricao, c.transcricao_usuarios[0].nome, c.transcricao_usuarios[0].sessoes], [360, 'ANA', 2]);
+    assert.deepEqual(await passos(ligar(), audio(), reservar(), ['ANA', 'select * from public.transcricao_uso']), []);
   });
   test('o navegador não chama as funções internas', async () => {
-    for (const sql of [`select public.transcricao_reservar('${A}', '${U.ANA}', '${G}', 1)`, `select public.transcricao_concluir('${G}', true)`, "insert into public.transcricao_uso (provedor, modelo, segundos) values ('x', 'x', 1)"]) await recusa(/42501/, ['ADMIN', sql]);
+    for (const sql of [`select public.transcricao_reservar('${A}', '${U.ANA}', '${F}', 1)`, `select public.transcricao_concluir('${F}', true, 'x')`, "insert into public.transcricao_uso (provedor, modelo, segundos) values ('x', 'x', 1)"]) await recusa(/42501/, ['ADMIN', sql]);
   });
 });

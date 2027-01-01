@@ -1,10 +1,14 @@
-/** Regras da gravação da sessão: autorização, pedido à IA e leitura do rascunho. */
+/** Regras do relato e da gravação da sessão: autorização, pedido à IA e leitura do texto organizado. */
 import { idadeEmAnos } from '../ia-privacidade.js';
 
-const VALIDADE = 12 * 60 * 60 * 1000; // a mesma de transcricao_reservar em schema.sql
+const VALIDADE = 12 * 60 * 60 * 1000; // a mesma de guard_paciente_arquivos em schema.sql
 
-export const FALA_AO_PACIENTE = 'Posso gravar o áudio desta sessão? Ele é enviado a um serviço de inteligência artificial, que transforma a conversa em texto e me ajuda a escrever o registro. '
-  + 'O áudio não fica guardado aqui, e eu reviso tudo antes de entrar no seu prontuário. Se preferir que não, o atendimento segue igual, e você pode mudar de ideia a qualquer momento.';
+export const FALA_AO_PACIENTE = 'Posso gravar o áudio desta sessão? Ele fica guardado no seu prontuário, com o sigilo de sempre, e é enviado a um serviço de inteligência artificial que transforma a conversa em texto e me ajuda a escrever o registro. '
+  + 'Eu reviso tudo antes de entrar no seu prontuário. Se preferir que não, o atendimento segue igual, e durante a sessão você pode pedir para apagar.';
+
+/** Áudios de um atendimento, do mais antigo para o mais novo. */
+export const gravacoesDoAtendimento = (arquivos, evolucaoId) => arquivos.filter((a) => a.origem && evolucaoId && a.evolucao_id === evolucaoId)
+  .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
 
 export const menorDeIdade = (paciente, hoje) => {
   const idade = idadeEmAnos(paciente?.data_nascimento, hoje);
@@ -30,12 +34,12 @@ export const tempo = (segundos) => {
 /** Junta dois textos com uma linha em branco, sem sobras. */
 export const juntar = (...partes) => partes.map((p) => String(p || '').trim()).filter(Boolean).join('\n\n');
 
-export const pedidoDeRascunho = ({ transcricao, queixa, especialidade }) => `
-Você apoia um profissional da área de ${especialidade || 'saúde'}. Abaixo está a transcrição automática de uma sessão. Ela não separa quem falou e pode ter palavras erradas.
-Escreva o rascunho do registro no prontuário, com os termos da área, em texto corrido e sem formatação.
+export const pedidoDeRascunho = ({ conversa, descricao, conduta, queixa, especialidade }) => `
+Você apoia um profissional da área de ${especialidade || 'saúde'}. Organize o registro de um atendimento no prontuário, com os termos da área, em texto corrido e sem formatação.
+As anotações são do profissional, digitadas ou ditadas: mantenha todas as informações delas.${conversa ? ' A conversa é a transcrição automática da sessão: ela não separa quem falou e pode ter palavras erradas.' : ''}
 
 Regras:
-- Use só o que foi dito. Não deduza diagnóstico, medida, dose nem exame que não apareça na conversa.
+- Use só o que está abaixo. Não deduza diagnóstico, medida, dose nem exame que não apareça.
 - Não copie falas inteiras e deixe de fora conversa sem relação com o atendimento, inclusive sobre terceiros.
 - Se não der para saber quem disse algo importante, ou se um trecho parecer transcrito errado, não escolha: leve para CONFERIR.
 
@@ -51,10 +55,20 @@ CONFERIR
 
 Queixa já registrada: "${queixa || 'não informada'}"
 
-Transcrição:
+Anotações do profissional:
 """
-${transcricao}
-"""`;
+${descricao || 'nenhuma'}
+"""
+
+Conduta já registrada:
+"""
+${conduta || 'nenhuma'}
+"""${conversa ? `
+
+Conversa da sessão:
+"""
+${conversa}
+"""` : ''}`;
 
 const PARTES = { QUEIXA: 'queixa', EVOLUCAO: 'evolucao', CONDUTA: 'conduta', CONFERIR: 'conferir' };
 const semAcento = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -76,10 +90,11 @@ export function lerRascunho(texto) {
   return r;
 }
 
-/** O rascunho revisado entra depois do que já estava escrito. A queixa do profissional não é trocada. */
+/** O texto organizado já inclui o que estava escrito, por isso troca. Parte vazia não apaga nada, e a queixa do profissional fica. */
 export const aplicarRascunho = (registro, r) => ({
   ...registro,
   queixa: registro.queixa?.trim() ? registro.queixa : r.queixa || '',
-  evolucao: juntar(registro.evolucao, r.evolucao),
-  conduta: juntar(registro.conduta, r.conduta),
+  evolucao: r.evolucao?.trim() || registro.evolucao,
+  conduta: r.conduta?.trim() || registro.conduta,
+  ia_em: registro.ia_em || new Date().toISOString(),
 });
