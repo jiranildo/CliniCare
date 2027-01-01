@@ -13,7 +13,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { diasAte, paraData, vencida } from '@/lib/datas';
 import { moeda } from '@/lib/modulos/financas';
 import { CAMPOS } from '@/lib/modulos/campos';
-import { conferirDocumento, situacaoDaAssinatura } from '@/lib/modulos/empresas';
+import { conferirDocumento, situacaoDaAssinatura, temAcesso } from '@/lib/modulos/empresas';
 
 // O que o administrador também altera em Minha Empresa.
 const CADASTRO = CAMPOS.clinicas.filter((c) => !['nome', 'razao_social', 'documento', 'chave_pix'].includes(c.nome));
@@ -90,8 +90,8 @@ export default function EmpresasClientes() {
     { titulo: 'Usuários ativos', valor: (e) => `${e.usuarios}${e.limite_usuarios ? ` de ${e.limite_usuarios}` : ''}`, direita: true },
     { titulo: 'Situação', valor: (e) => (e.administradora
       ? <Etiqueta cor="azul">Administradora</Etiqueta>
-      : <Etiqueta cor={e.status === 'ativa' && !vencida(e.fim) ? 'verde' : 'vermelho'}>
-        {e.status === 'arquivada' ? 'Arquivada' : e.status === 'suspensa' ? 'Suspensa' : vencida(e.fim) ? 'Bloqueada' : 'Ativa'}
+      : <Etiqueta cor={temAcesso(e) ? 'verde' : 'vermelho'}>
+        {e.status === 'arquivada' ? 'Arquivada' : e.status === 'suspensa' ? 'Suspensa' : temAcesso(e) ? 'Ativa' : e.fim ? 'Bloqueada' : 'Bloqueada: sem assinatura'}
       </Etiqueta>) },
   ];
 

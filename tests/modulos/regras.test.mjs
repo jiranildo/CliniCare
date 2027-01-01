@@ -2,7 +2,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { calcularPrioridade, prazoDoChamado } from '../../src/lib/modulos/chamados.js';
-import { documentoValido, formatarDocumento, marcoDoAviso } from '../../src/lib/modulos/empresas.js';
+import { documentoValido, formatarDocumento, marcoDoAviso, temAcesso } from '../../src/lib/modulos/empresas.js';
 import { gerarParcelas, montarDre, projetarCaixa, realizadoPorConta, recorrentesDoMes, saldosPorConta, situacaoDoTitulo, total } from '../../src/lib/modulos/financas.js';
 import { aoExcluir, aplicarRegras, filtrarModulos, prepararModulos } from '../../src/api/localModulos.js';
 import { hojeISO } from '../../src/lib/datas.js';
@@ -117,4 +117,9 @@ test('aviso de vencimento: 90, 60 e 30 dias, depois toda semana até o último d
   for (let d = 100; d >= -1; d -= 1) if (marcoDoAviso(d) !== null && marcoDoAviso(d) !== marcoDoAviso(d + 1)) novos.push(d);
   assert.deepEqual(novos, [90, 60, 30, 23, 16, 9, 2, 0]);
   assert.deepEqual([91, -1, NaN].map(marcoDoAviso), [null, null, null]);
+});
+
+test('empresa só tem acesso ativa e com assinatura na validade', () => {
+  assert.ok(temAcesso({ status: 'ativa', fim: '2999-12-31' }));
+  for (const e of [{ status: 'ativa' }, { status: 'ativa', fim: null }, { status: 'ativa', fim: '2020-01-01' }, { status: 'suspensa', fim: '2999-12-31' }]) assert.ok(!temAcesso(e), JSON.stringify(e));
 });

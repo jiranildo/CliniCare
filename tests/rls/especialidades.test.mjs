@@ -48,6 +48,7 @@ before(async () => {
   await db.exec("select public.criar_administradora('Plataforma', 'super@p.com')");
   await conta(U.ADM_B, 'adm@b.com');
   [{ id: B }] = await linhas("select public.criar_clinica('Clínica B', 'adm@b.com') id");
+  await db.exec(`insert into public.assinaturas (clinica_id, plano, inicio, fim) select id, 'Base', public.hoje(), public.hoje() + 400 from public.clinicas where not administradora`);
   const id = async (clinica, nome) => (await linhas(`select id from public.especialidades where clinica_id = '${clinica}' and nome = '${nome}'`))[0].id;
   [FONO, ODONTO, ODONTO_B] = [await id(A, 'Fonoaudiologia'), await id(A, 'Odontologia'), await id(B, 'Odontologia')];
   await db.exec(`update public.users set especialidades = '{${FONO}}', registro_profissional = 'CRFa 2-1' where id = '${U.PROF}'`);

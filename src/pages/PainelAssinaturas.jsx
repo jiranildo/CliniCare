@@ -8,8 +8,8 @@ import { Etiqueta, Indicador, Painel, Tabela } from '@/components/common/Blocos'
 import { PageContainer } from '@/components/common/PageContainer';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Eventos } from '@/components/plataforma/Eventos';
-import { diasAte, paraData, vencida } from '@/lib/datas';
-import { receitaMensal, situacaoDaAssinatura } from '@/lib/modulos/empresas';
+import { diasAte, paraData } from '@/lib/datas';
+import { receitaMensal, situacaoDaAssinatura, temAcesso } from '@/lib/modulos/empresas';
 import { moeda } from '@/lib/modulos/financas';
 
 const dia = (v) => paraData(v).toLocaleDateString('pt-BR');
@@ -31,7 +31,7 @@ export default function PainelAssinaturas() {
   const { meses = [], atrasadas = [], eventos = [] } = painel.data || {};
   const erro = lista.error || painel.error;
 
-  const comAcesso = empresas.filter((e) => e.status === 'ativa' && !vencida(e.fim));
+  const comAcesso = empresas.filter(temAcesso);
   const soma = (linhas, valor) => linhas.reduce((t, e) => t + Number(valor(e) || 0), 0);
   const semAssinatura = empresas.filter((e) => !e.fim);
   const aVencer = empresas.filter((e) => e.fim && diasAte(e.fim) <= 90).sort((a, b) => a.fim.localeCompare(b.fim));
@@ -50,7 +50,7 @@ export default function PainelAssinaturas() {
       </div>
       {semAssinatura.length > 0 && (
         <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-          Sem assinatura cadastrada, fora dos valores e vencimentos: {semAssinatura.map((e, i) => <React.Fragment key={e.id}>{i > 0 && ', '}<Empresa id={e.id} nome={e.nome} /></React.Fragment>)}
+          Bloqueadas por falta de assinatura cadastrada, fora dos valores e vencimentos: {semAssinatura.map((e, i) => <React.Fragment key={e.id}>{i > 0 && ', '}<Empresa id={e.id} nome={e.nome} /></React.Fragment>)}
         </p>
       )}
 

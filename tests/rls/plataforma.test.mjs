@@ -52,9 +52,49 @@ before(async () => {
       insert into public.evolucoes (clinica_id, paciente_id) values ('${c}', '${PAC[l]}');
       insert into storage.objects (bucket_id, name) values ('uploads', 'pacientes/${PAC[l]}/prontuario/a.pdf')`);
   }
+  await db.exec(`insert into public.assinaturas (clinica_id, plano, inicio, fim) values ('${A}', 'Base', public.hoje(), public.hoje() + 400), ('${B}', 'Base', public.hoje(), public.hoje() + 400)`);
   tabelas = (await linhas('select public.tabelas_da_clinica() t')).map((r) => r.t);
 });
 after(() => db?.close());
+
+describe('empresa sem assinatura cadastrada', () => {
+  const sem = () => [null, `delete from public.assinaturas where clinica_id = '${A}'`];
+  const ver = (q) => [q, 'select 1 from public.pacientes'];
+  const contexto = (q) => [q, "select public.contexto_da_sessao() ->> 'bloqueio' b"];
+  const motivo = async (...passos) => (await como(...passos)).linhas[0].b;
+  test('ninguém dela acessa, e a tela diz o motivo; as outras seguem', async () => {
+    for (const q of ['ADM_A', 'PROF_A']) {
+      assert.equal(await motivo(contexto(q)), null, q);
+      assert.equal(await motivo(sem(), contexto(q)), 'sem_assinatura', q);
+    }
+    assert.equal((await como(ver('ADM_A'))).n, 1);
+    assert.equal((await como(sem(), ver('ADM_A'))).n, 0);
+    assert.ok((await como(sem(), ['ADM_A', "insert into public.pacientes (nome_completo) values ('x')"])).erro);
+    const config = [null, `insert into public.integracao_configs (clinica_id, servico, provedor) values ('${A}', 'ia', 'anthropic')`];
+    const central = ['ADM_A', 'select 1 from public.integracao_configs'];
+    assert.equal((await como(config, central)).n, 1);
+    assert.equal((await como(config, sem(), central)).n, 0, 'Central de Integração');
+    assert.equal((await como(sem(), ver('ADM_B'))).n, 1);
+  });
+  test('vencida continua com o aviso de vencida; vale até o fim do último dia', async () => {
+    const fim = (dia) => [null, `update public.assinaturas set inicio = public.hoje() - 30, fim = public.hoje() - ${dia} where clinica_id = '${A}'`];
+    assert.equal(await motivo(fim(1), contexto('ADM_A')), 'vencida');
+    assert.equal(await motivo(fim(0), contexto('ADM_A')), null);
+  });
+  test('a Administradora fica de fora, e o suporte entra para resolver', async () => {
+    assert.equal(await motivo(contexto('SUPER')), null);
+    assert.equal((await como(sem(), entrar(A), ver('SUPER'))).n, 1);
+  });
+  test('cadastrar a assinatura libera na hora, sem perder nada', async () => {
+    assert.equal((await como(sem(), salvar(A), ver('ADM_A'))).n, 1);
+  });
+  test('instalação que ainda não tem Administradora não trava', async () => {
+    assert.equal(await motivo(sem(), [null, 'update public.clinicas set administradora = false where administradora'], contexto('ADM_A')), null);
+  });
+  test('só o banco consulta a situação de uma empresa pelo id', async () => {
+    assert.equal((await como(['ADM_A', `select public.assinatura_em_dia('${B}')`])).codigo, '42501');
+  });
+});
 
 describe('Super Admin', () => {
   test('fora do suporte só vê a própria empresa', async () => {
@@ -296,7 +336,8 @@ describe('assinatura e identificação fiscal', () => {
   });
   test('o administrador vê só a própria assinatura e não a altera; a equipe não vê', async () => {
     assert.deepEqual((await como(salvar(A), ['ADM_A', ver])).linhas, [{ plano: 'Completo', fim: DADOS.fim }]);
-    for (const quem of ['ADM_B', 'PROF_A']) assert.equal((await como(salvar(A), [quem, ver])).n, 0, quem);
+    assert.deepEqual((await como(salvar(A), ['ADM_B', ver])).linhas.map((l) => l.plano), ['Base'], 'só a dela');
+    assert.equal((await como(salvar(A), ['PROF_A', ver])).n, 0);
     for (const sql of ["update public.assinaturas set fim = '2099-01-01'", 'delete from public.assinaturas']) assert.equal((await como(salvar(A), ['ADM_A', sql])).n, 0, sql);
     assert.ok((await como(['ADM_A', "insert into public.assinaturas (plano, inicio, fim) values ('x', '2026-01-01', '2099-01-01')"])).erro);
   });
@@ -366,6 +407,7 @@ test('schema reexecutado preserva a Administradora', async () => {
 describe('governança da assinatura', () => {
   let D;
   before(async () => { [D] = await linhas("select public.hoje()::text hoje, (public.hoje() - 1)::text ontem, (public.hoje() + interval '3 months' - interval '1 day')::date::text em3, (public.hoje() + interval '6 months' - interval '1 day')::date::text em6"); });
+  const nenhuma = [null, 'delete from public.assinaturas'];
   const mensal = (mais = {}) => salvar(A, { ciclo: 'mensal', valor: 100, inicio: D.hoje, fim: D.em3, ...mais });
   const cobr = "select vencimento::text v, valor::float, pago_em::text p, isenta from public.assinatura_cobrancas order by vencimento";
   const unica = (acao, dados) => ['SUPER', `select public.cobranca_registrar((select (c ->> 'id')::uuid from jsonb_array_elements(public.assinatura_detalhe('${A}') -> 'cobrancas') c order by c ->> 'vencimento' limit 1), '${acao}', '${JSON.stringify(dados)}')`];
@@ -388,7 +430,7 @@ describe('governança da assinatura', () => {
     const r = await como(mensal(), unica('pagar', { pago_em: D.hoje, forma: 'Pix' }), renova, ['ADM_A', cobr]);
     assert.deepEqual([r.n, r.linhas.map((l) => l.valor), r.linhas[0].p], [6, [100, 150, 150, 150, 150, 150], D.hoje], r.erro);
     for (const fim of [D.em3, D.ontem, '2207-01-01']) assert.ok((await como(mensal(), ['SUPER', `select public.assinatura_renovar('${A}', '${fim}', 1, null)`])).erro, fim);
-    assert.equal((await como(['SUPER', `select public.assinatura_renovar('${A}', '${D.em6}', 1, null)`])).erro, 'Cadastre a assinatura antes de renovar.');
+    assert.equal((await como(nenhuma, ['SUPER', `select public.assinatura_renovar('${A}', '${D.em6}', 1, null)`])).erro, 'Cadastre a assinatura antes de renovar.');
   });
   test('renovar vencida libera e cobra o ciclo atual', async () => {
     const r = await como(salvar(A, { ciclo: 'mensal', inicio: '2020-01-01', fim: D.ontem }), ['SUPER', `select public.assinatura_renovar('${A}', '${D.em3}', 100, null)`],
@@ -397,7 +439,7 @@ describe('governança da assinatura', () => {
   });
   test('mudança exige motivo e fica no histórico com autor, antes e depois; salvar sem mudar não registra', async () => {
     assert.equal((await como(mensal(), mensal({ valor: 200, motivo: ' ' }))).erro, 'Informe o motivo.');
-    const r = await como(mensal({ motivo: null }), mensal({ motivo: null }), mensal({ fim: D.em6, motivo: 'Promoção' }), eventos());
+    const r = await como(nenhuma, mensal({ motivo: null }), mensal({ motivo: null }), mensal({ fim: D.em6, motivo: 'Promoção' }), eventos());
     assert.deepEqual(r.linhas.map((l) => l.t).sort(), ['alteracao', 'contratacao'], r.erro);
     assert.deepEqual(r.linhas.find((l) => l.t === 'alteracao'), { t: 'alteracao', m: 'Promoção', a: 'super@p.com', de: D.em3, para: D.em6 });
     // O motivo é interno: a empresa não lê o histórico, nem o Super Admin o altera.
@@ -420,7 +462,7 @@ describe('governança da assinatura', () => {
     assert.equal((await como(mensal(), atrasada, ['ADM_A', 'select 1 from public.pacientes'])).n, 1);
   });
   test('painel soma todas as empresas', async () => {
-    const r = await como(mensal(), salvar(B, { documento: '11.444.777/0001-61', ciclo: 'mensal', valor: 50, inicio: D.hoje, fim: D.em3 }), unica('pagar', { pago_em: D.hoje }),
+    const r = await como(nenhuma, mensal(), salvar(B, { documento: '11.444.777/0001-61', ciclo: 'mensal', valor: 50, inicio: D.hoje, fim: D.em3 }), unica('pagar', { pago_em: D.hoje }),
       [null, `insert into public.assinatura_cobrancas (clinica_id, vencimento, valor) values ('${B}', public.hoje() - 200, 70)`], ['SUPER', 'select public.assinaturas_painel() p']);
     const { p } = r.linhas[0];
     assert.equal(p.meses.length, 12);
