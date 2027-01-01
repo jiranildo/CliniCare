@@ -3,11 +3,15 @@ import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Plus, Calendar, DollarSign, User, Edit, Trash2, CheckCircle } from "lucide-react";
+import { Plus, Calendar, DollarSign, User, Edit, Trash2, CheckCircle, MessageCircle, FileCheck2 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import PagamentoModal from "@/components/financeiro/PagamentoModal";
+import { ReciboModal } from "@/components/financeiro/ReciboModal";
 import { hojeISO, vencida } from '@/lib/datas';
+import { emAbertoDe, semRecibo } from '@/lib/modulos/recibos';
+import { useCobranca } from '@/lib/modulos/use-cobranca';
+import { useLista, usePode } from '@/lib/modulos/use-dados';
 
 const statusColors = {
   pendente: "bg-amber-100 text-amber-700 border-amber-200",
@@ -30,7 +34,11 @@ const formasPagamento = {
 export default function PagamentosTab() {
   const [showModal, setShowModal] = useState(false);
   const [editingPagamento, setEditingPagamento] = useState(null);
+  const [emitindo, setEmitindo] = useState(null);
   const queryClient = useQueryClient();
+  const gerencia = usePode()('financeiro.manage');
+  const cobrar = useCobranca();
+  const { linhas: recibos, carregando: carregandoRecibos, erro: semRecibos } = useLista('Recibo', '-numero');
 
   const { data: pagamentos = [], isLoading } = useQuery({
     queryKey: ['pagamentos'],
@@ -173,13 +181,36 @@ export default function PagamentosTab() {
                           Pago em: {format(parseISO(pagamento.data_pagamento), "dd/MM/yyyy")}
                         </div>
                       )}
+                      {pagamento.profissional_nome && (
+                        <div className="text-xs text-slate-500 mt-1">Profissional: {pagamento.profissional_nome}</div>
+                      )}
+                      {pagamento.cobrado_em && emAbertoDe(pagamento) > 0 && (
+                        <div className="text-xs text-slate-500 mt-1">Última cobrança: {format(parseISO(pagamento.cobrado_em), "dd/MM/yyyy")}</div>
+                      )}
                       {pagamento.observacoes && (
                         <div className="text-xs text-slate-500 mt-1">
                           {pagamento.observacoes}
                         </div>
                       )}
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {gerencia && emAbertoDe(pagamento) > 0 && (
+                        <Button
+                          onClick={() => cobrar({ paciente: pacientes.find(p => p.id === pagamento.paciente_id), pagamento, valor: emAbertoDe(pagamento), vencimento: pagamento.data_vencimento })}
+                          variant="outline"
+                          size="sm"
+                          title="Abre o WhatsApp com a mensagem pronta"
+                        >
+                          <MessageCircle className="w-4 h-4 mr-1" />
+                          Cobrar
+                        </Button>
+                      )}
+                      {gerencia && !carregandoRecibos && !semRecibos && semRecibo(pagamento, recibos) > 0 && (
+                        <Button onClick={() => setEmitindo(pagamento)} variant="outline" size="sm">
+                          <FileCheck2 className="w-4 h-4 mr-1" />
+                          Recibo
+                        </Button>
+                      )}
                       {statusAtual === 'pendente' && (
                         <Button
                           onClick={() => handleMarcarPago(pagamento)}
@@ -214,6 +245,15 @@ export default function PagamentosTab() {
           )}
         </CardContent>
       </Card>
+
+      {emitindo && (
+        <ReciboModal
+          pagamento={emitindo}
+          paciente={pacientes.find(p => p.id === emitindo.paciente_id)}
+          recibos={recibos}
+          aoFechar={() => setEmitindo(null)}
+        />
+      )}
 
       {showModal && (
         <PagamentoModal

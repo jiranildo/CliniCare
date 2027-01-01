@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,6 +34,11 @@ export default function PagamentoModal({ pagamento, pacientes, onClose }) {
     tipo: 'consulta',
     parcela: '',
     observacoes: ''
+  });
+
+  const { data: profissionais = [] } = useQuery({
+    queryKey: ['profissionais-equipe'],
+    queryFn: () => base44.acessos.listarProfissionais(),
   });
 
   const saveMutation = useMutation({
@@ -94,6 +99,23 @@ export default function PagamentoModal({ pagamento, pacientes, onClose }) {
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="pagamento-profissional">Profissional</Label>
+              <select
+                id="pagamento-profissional"
+                value={formData.profissional_id || ''}
+                onChange={(e) => setFormData({...formData, profissional_id: e.target.value})}
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              >
+                <option value="">Sem profissional</option>
+                {formData.profissional_id && !profissionais.some(p => p.id === formData.profissional_id) && (
+                  <option value={formData.profissional_id}>{formData.profissional_nome || 'Profissional inativo'}</option>
+                )}
+                {profissionais.map(p => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+              </select>
+              <p className="text-xs text-slate-500">Usado no repasse e no recibo.</p>
             </div>
 
             <div className="space-y-2">

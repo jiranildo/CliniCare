@@ -58,10 +58,13 @@ import {
   getDadosFinanceirosPacienteHelper
 } from "@/utils/financeiroUtils";
 import { hojeISO, vencimentoNesteMes } from '@/lib/datas';
+import { pagadorDe } from '@/lib/modulos/recibos';
+import { useCobranca } from '@/lib/modulos/use-cobranca';
 import { useEstadoDaUrl } from '@/lib/use-busca-da-url';
 
 export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notasFiscais }) {
   const [searchTerm, setSearchTerm] = useEstadoDaUrl('busca');
+  const cobrar = useCobranca();
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
 
@@ -120,33 +123,11 @@ export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notas
   // ... (handlers)
 
 
-  const getResponsavelFinanceiro = (paciente) => {
-    if (paciente.responsavel_financeiro_tipo === 'proprio_paciente') {
-      return {
-        nome: paciente.nome_completo,
-        telefone: paciente.telefone,
-        email: paciente.email
-      };
-    } else if (paciente.responsavel_financeiro_tipo === 'responsavel_legal') {
-      return {
-        nome: paciente.nome_responsavel_legal,
-        telefone: paciente.telefone_responsavel_legal,
-        email: paciente.email_responsavel_legal
-      };
-    } else {
-      return {
-        nome: paciente.nome_responsavel_financeiro,
-        telefone: paciente.telefone_responsavel_financeiro,
-        email: paciente.email_responsavel_financeiro
-      };
-    }
-  };
-
   // --- PROCESSING DATA FOR SORTING/FILTERING ---
   const processedData = useMemo(() => {
     return pacientes.map(paciente => {
       const financeiro = getDadosFinanceirosPaciente(paciente);
-      const responsavel = getResponsavelFinanceiro(paciente);
+      const responsavel = pagadorDe(paciente);
       return {
         ...paciente,
         financeiro,
@@ -297,33 +278,9 @@ export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notas
     setShowNotaModal(true);
   };
 
-  const handleCobrar = async (paciente) => {
-    let targetNome = paciente.responsavel.nome;
-    let targetTelefone = paciente.responsavel.telefone;
-    let targetEmail = paciente.responsavel.email;
-
-    // Fallback logic is already in getResponsavel? No, getResponsavel just gets specific types.
-    // Let's start with what getResponsavel returned.
-
-    if (!targetTelefone && !targetEmail) {
-      if (paciente.telefone || paciente.email) {
-        targetNome = targetNome || paciente.nome_completo;
-        targetTelefone = paciente.telefone;
-        targetEmail = paciente.email;
-      }
-    }
-
-    targetNome = targetNome || paciente.nome_completo;
-
-    if (targetTelefone) {
-      const mensagem = `Olá ${targetNome}, lembramos que o pagamento referente ao paciente ${paciente.nome_completo} vence no dia ${paciente.dia_vencimento || 10}. Por favor, efetue o pagamento para manter os serviços ativos.`;
-      const whatsappUrl = `https://wa.me/55${targetTelefone.replace(/\D/g, '')}?text=${encodeURIComponent(mensagem)}`;
-      window.open(whatsappUrl, '_blank');
-    } else if (targetEmail) {
-      alert(`Enviar cobrança por email para: ${targetEmail}\n(Funcionalidade de email em desenvolvimento)`);
-    } else {
-      alert('Paciente (e seu responsável) não possui telefone ou email cadastrado para cobrança.');
-    }
+  const handleCobrar = (paciente) => {
+    const { pagamento, valorDevidoReal } = paciente.financeiro;
+    return cobrar({ paciente, pagamento, valor: valorDevidoReal, vencimento: pagamento?.data_vencimento || vencimentoNesteMes(paciente.dia_vencimento) });
   };
 
   const handleVerHistorico = (paciente) => {

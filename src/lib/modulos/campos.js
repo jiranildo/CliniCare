@@ -36,6 +36,7 @@ export const CAMPOS = {
     { nome: 'documento', rotulo: 'CNPJ ou CPF', soPlataforma: true }, { nome: 'regime_tributario', rotulo: 'Regime tributário', opcoes: REGIMES },
     { nome: 'inscricao_estadual', rotulo: 'Inscrição estadual' }, { nome: 'inscricao_municipal', rotulo: 'Inscrição municipal' },
     { nome: 'responsavel_tecnico', rotulo: 'Responsável técnico' }, { nome: 'registro_responsavel', rotulo: 'Registro no conselho', dica: 'Ex.: CRFa 2-12345' },
+    { nome: 'chave_pix', rotulo: 'Chave PIX para cobranças', dica: 'Vai na mensagem de cobrança enviada ao paciente.' },
     ...contatoEEndereco,
   ],
   assinaturas: [

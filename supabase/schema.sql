@@ -1518,6 +1518,88 @@ alter table public.documentos_clinicos
   add column if not exists assinado_em timestamptz,
   add column if not exists assinado_por text;
 
+-- Recibo, cobrança e repasse. Quem recebe o repasse de cada pagamento é o profissional da consulta.
+do $$
+begin
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'pagamentos' and column_name = 'profissional_id') then
+    alter table public.pagamentos add column profissional_id uuid references public.users(id) on delete set null;
+    alter table public.pagamentos add column profissional_nome text;
+    -- Só na primeira vez: depois, o que a clínica mudar fica como ela deixou.
+    update public.pagamentos p set profissional_id = u.id, profissional_nome = u.full_name
+      from public.agendamentos a join public.users u on u.id = a.profissional_id where a.id = p.agendamento_id;
+  end if;
+end $$;
+alter table public.pagamentos add column if not exists cobrado_em timestamptz;
+alter table public.clinicas add column if not exists chave_pix text;
+-- O recibo guarda uma cópia de tudo que imprime: mudar o cadastro depois não muda o que foi entregue.
+-- Só as funções recibo_* gravam aqui.
+create table if not exists public.recibos (
+  id uuid primary key default gen_random_uuid(),
+  numero int not null,
+  pagamento_id uuid not null references public.pagamentos(id) on delete restrict,
+  paciente_id uuid not null references public.pacientes(id) on delete restrict,
+  profissional_id uuid references public.users(id) on delete set null,
+  paciente_nome text not null,
+  paciente_cpf text,
+  pagador_nome text not null,
+  pagador_documento text,
+  valor numeric(12, 2) not null check (valor > 0),
+  data_pagamento date not null,
+  forma_pagamento text,
+  descricao text not null,
+  emissor jsonb not null,
+  emitido_por text,
+  receita_saude_em timestamptz, -- saiu no arquivo para o Carnê-Leão
+  cancelado_em timestamptz,
+  cancelado_por text,
+  cancelado_motivo text,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_recibos_pagamento on public.recibos (pagamento_id);
+create table if not exists public.repasse_regras (
+  id uuid primary key default gen_random_uuid(),
+  profissional_id uuid not null references public.users(id) on delete cascade,
+  tipo text not null check (tipo in ('percentual', 'fixo')),
+  valor numeric(12, 2) not null check (valor > 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (tipo = 'fixo' or valor <= 100)
+);
+create unique index if not exists repasse_regras_uma_por_profissional on public.repasse_regras (profissional_id);
+-- Fechamento do período. Só as funções repasse_* gravam aqui.
+create table if not exists public.repasses (
+  id uuid primary key default gen_random_uuid(),
+  profissional_id uuid references public.users(id) on delete set null,
+  profissional_nome text not null,
+  de date not null,
+  ate date not null,
+  regra_tipo text not null,
+  regra_valor numeric(12, 2) not null,
+  quantidade int not null default 0,
+  recebido numeric(14, 2) not null default 0,
+  valor numeric(14, 2) not null default 0,
+  titulo_id uuid references public.titulos(id) on delete restrict,
+  fechado_por text,
+  cancelado_em timestamptz,
+  cancelado_por text,
+  cancelado_motivo text,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.repasse_itens (
+  id uuid primary key default gen_random_uuid(),
+  repasse_id uuid not null references public.repasses(id) on delete cascade,
+  pagamento_id uuid not null references public.pagamentos(id) on delete restrict,
+  ativo boolean not null default true,
+  paciente_nome text,
+  descricao text,
+  data_pagamento date not null,
+  recebido numeric(12, 2) not null,
+  valor numeric(12, 2) not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_repasse_itens_repasse on public.repasse_itens (repasse_id);
+create unique index if not exists repasse_itens_um_por_pagamento on public.repasse_itens (pagamento_id) where ativo;
+
 create or replace function public.tabelas_da_clinica()
 returns setof text as $$
   select c.relname::text from pg_catalog.pg_class c
@@ -1688,7 +1770,7 @@ returns table (id uuid, full_name text, especialidade text) as $$
     and public.role_permissions(u.role_id, u.role) ?| array['*', 'prontuarios.manage']
     and public.current_user_has_any(
       'agenda.view', 'agenda.manage', 'agendamentos.view', 'agendamentos.manage',
-      'prontuarios.compartilhar', 'pacientes.manage', 'pacientes.acessos.manage')
+      'prontuarios.compartilhar', 'pacientes.manage', 'pacientes.acessos.manage', 'financeiro.view', 'financeiro.manage')
   order by u.full_name;
 $$ language sql security definer stable set search_path = '';
 
@@ -1920,6 +2002,11 @@ create trigger stamp_audit_author
 create or replace function public.guard_pacientes_delete()
 returns trigger as $$
 begin
+  -- Nem o administrador: o recibo é comprovante de quem pagou.
+  if auth.uid() is not null and (exists (select 1 from public.recibos where paciente_id = old.id)
+      or exists (select 1 from public.repasse_itens i join public.pagamentos p on p.id = i.pagamento_id where p.paciente_id = old.id)) then
+    raise exception 'Paciente com recibo ou repasse não pode ser excluído. Inative o cadastro.' using errcode = '42501';
+  end if;
   if auth.uid() is not null and not public.current_user_is_admin() and (
     exists (select 1 from public.evolucoes where paciente_id = old.id)
     or exists (select 1 from public.anamneses where paciente_id = old.id)
@@ -2877,6 +2964,261 @@ begin
 end;
 $$ language plpgsql security definer set search_path = '';
 
+-- -----------------------------------------------------------------------------
+-- Recibo e repasse
+-- -----------------------------------------------------------------------------
+create unique index if not exists recibos_numero on public.recibos (clinica_id, numero);
+
+-- Quanto já entrou de um pagamento.
+create or replace function public.valor_recebido(p_status text, p_valor numeric, p_pago numeric)
+returns numeric as $$
+  select case p_status when 'pago' then coalesce(nullif(p_pago, 0), p_valor, 0) when 'parcial' then coalesce(p_pago, 0) else 0 end;
+$$ language sql immutable set search_path = '';
+
+-- O que já tem recibo ou entrou em repasse não muda por baixo do documento entregue.
+create or replace function public.guard_pagamentos()
+returns trigger as $$
+declare
+  com_recibo numeric;
+  era numeric;
+  ficou numeric;
+begin
+  if tg_op = 'DELETE' then
+    if exists (select 1 from public.recibos where pagamento_id = old.id) or exists (select 1 from public.repasse_itens where pagamento_id = old.id) then
+      raise exception 'Este pagamento tem recibo ou repasse no histórico e não pode ser excluído. Use a situação Cancelado.' using errcode = '23514';
+    end if;
+    return old;
+  end if;
+
+  if new.agendamento_id is not null and new.profissional_id is null and (tg_op = 'INSERT' or new.agendamento_id is distinct from old.agendamento_id) then
+    new.profissional_id := (select profissional_id from public.agendamentos where id = new.agendamento_id and clinica_id = new.clinica_id);
+  end if;
+  if tg_op = 'INSERT' then
+    new.profissional_nome := (select full_name from public.users where id = new.profissional_id and clinica_id = new.clinica_id);
+    return new;
+  end if;
+  if new.profissional_id is not distinct from old.profissional_id then
+    new.profissional_nome := old.profissional_nome;
+  elsif new.profissional_id is null and not exists (select 1 from public.users where id = old.profissional_id) then
+    -- Conta excluída: só o vínculo some, o nome fica.
+    new.profissional_nome := old.profissional_nome;
+    old.profissional_id := null;
+  else
+    new.profissional_nome := (select full_name from public.users where id = new.profissional_id and clinica_id = new.clinica_id);
+  end if;
+
+  era := public.valor_recebido(old.status, old.valor, old.valor_pago);
+  ficou := public.valor_recebido(new.status, new.valor, new.valor_pago);
+  select sum(valor) into com_recibo from public.recibos where pagamento_id = old.id and cancelado_em is null;
+  -- Pagar o que faltava pode: o restante ganha outro recibo.
+  if com_recibo is not null and (new.paciente_id is distinct from old.paciente_id or ficou < com_recibo
+      or (ficou <= era and new.data_pagamento is distinct from old.data_pagamento)) then
+    raise exception 'Este pagamento tem recibo emitido. Cancele o recibo antes de mudar o valor, a data, a situação ou o paciente.' using errcode = '23514';
+  end if;
+  if (new.paciente_id, new.profissional_id, new.data_pagamento, ficou) is distinct from (old.paciente_id, old.profissional_id, old.data_pagamento, era)
+      and exists (select 1 from public.repasse_itens where pagamento_id = old.id and ativo) then
+    raise exception 'Este pagamento já entrou em um repasse. Cancele o repasse antes de mudar o valor, a data, a situação ou o profissional.' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$ language plpgsql security definer set search_path = '';
+drop trigger if exists guard_pagamentos on public.pagamentos;
+create trigger guard_pagamentos before insert or update or delete on public.pagamentos
+  for each row execute function public.guard_pagamentos();
+
+-- Outro profissional assumiu a consulta: o pagamento dela acompanha, se ainda não foi repassado.
+create or replace function public.pagamento_segue_consulta()
+returns trigger as $$
+begin
+  update public.pagamentos p set profissional_id = new.profissional_id
+    where p.agendamento_id = new.id and p.profissional_id is not distinct from old.profissional_id
+      and not exists (select 1 from public.repasse_itens where pagamento_id = p.id and ativo);
+  return null;
+end;
+$$ language plpgsql security definer set search_path = '';
+drop trigger if exists pagamento_segue_consulta on public.agendamentos;
+create trigger pagamento_segue_consulta after update of profissional_id on public.agendamentos
+  for each row when (new.profissional_id is not null and new.profissional_id is distinct from old.profissional_id)
+  execute function public.pagamento_segue_consulta();
+
+-- Confere a permissão e devolve o nome de quem está fazendo.
+create or replace function public.exigir_financeiro()
+returns text as $$
+begin
+  if not public.current_user_has_permission('financeiro.manage') or public.clinica_atual() is null then
+    raise exception 'Você não tem permissão para gerenciar o financeiro.' using errcode = '42501';
+  end if;
+  return (select full_name from public.users where id = auth.uid());
+end;
+$$ language plpgsql security definer stable set search_path = '';
+
+-- p_dados: pagador_nome, pagador_documento e descricao. O valor é o que foi pago e ainda não tem recibo.
+create or replace function public.recibo_emitir(p_pagamento uuid, p_dados jsonb)
+returns public.recibos as $$
+declare
+  autor text := public.exigir_financeiro();
+  p public.pagamentos;
+  pac public.pacientes;
+  c public.clinicas;
+  u public.users;
+  r public.recibos;
+  recebido numeric;
+  falta numeric;
+  pagador text := nullif(trim(p_dados ->> 'pagador_nome'), '');
+  documento text := nullif(upper(regexp_replace(coalesce(p_dados ->> 'pagador_documento', ''), '[^0-9A-Za-z]', '', 'g')), '');
+  texto text := nullif(trim(p_dados ->> 'descricao'), '');
+begin
+  select * into p from public.pagamentos where id = p_pagamento and clinica_id = public.clinica_atual() for update;
+  if p.id is null or p.paciente_id is null then
+    raise exception 'Pagamento não encontrado, ou sem paciente.' using errcode = '23514';
+  end if;
+  recebido := public.valor_recebido(p.status, p.valor, p.valor_pago);
+  if recebido <= 0 then
+    raise exception 'Só o que já foi pago tem recibo.' using errcode = '23514';
+  end if;
+  falta := recebido - (select coalesce(sum(valor), 0) from public.recibos where pagamento_id = p.id and cancelado_em is null);
+  if falta <= 0 then
+    raise exception 'Todo o valor pago já tem recibo.' using errcode = '23514';
+  end if;
+  if p.data_pagamento is null or p.data_pagamento > public.hoje() then
+    raise exception 'Corrija a data do pagamento antes de emitir o recibo.' using errcode = '23514';
+  end if;
+  if pagador is null or texto is null then
+    raise exception 'Informe quem pagou e a descrição do serviço.' using errcode = '23514';
+  end if;
+  if documento !~ '^(\d{11}|[0-9A-Z]{12}\d{2})$' then
+    raise exception 'Confira o CPF ou CNPJ de quem pagou.' using errcode = '23514';
+  end if;
+  select * into pac from public.pacientes where id = p.paciente_id;
+  select * into u from public.users where id = p.profissional_id;
+  -- Um por vez em cada empresa: a numeração não repete.
+  select * into c from public.clinicas where id = p.clinica_id for no key update;
+  insert into public.recibos (clinica_id, numero, pagamento_id, paciente_id, profissional_id, paciente_nome, paciente_cpf, pagador_nome, pagador_documento,
+      valor, data_pagamento, forma_pagamento, descricao, emissor, emitido_por)
+    values (p.clinica_id, (select coalesce(max(numero), 0) + 1 from public.recibos where clinica_id = p.clinica_id), p.id, p.paciente_id, p.profissional_id,
+      pac.nome_completo, pac.cpf, pagador, documento, falta, p.data_pagamento, p.forma_pagamento, texto,
+      jsonb_build_object('empresa', c.nome, 'razao_social', c.razao_social, 'documento', c.documento, 'endereco', c.endereco, 'cidade', c.cidade, 'estado', c.estado, 'telefone', c.telefone,
+        'profissional', coalesce(u.full_name, p.profissional_nome), 'especialidade', u.especialidade,
+        'registro', coalesce(nullif(trim(u.registro_profissional), ''), nullif(trim(u.registro_conselho), ''))), autor)
+    returning * into r;
+  insert into public.audit_logs (clinica_id, action, entity, entity_id, details)
+    values (r.clinica_id, 'RECIBO_EMITIDO', 'Recibo', r.id::text, format('Emitiu o recibo nº %s.', r.numero));
+  return r;
+end;
+$$ language plpgsql security definer set search_path = '';
+
+create or replace function public.recibo_cancelar(p_recibo uuid, p_motivo text)
+returns void as $$
+declare
+  autor text := public.exigir_financeiro();
+  r public.recibos;
+begin
+  perform public.exigir_motivo(p_motivo);
+  update public.recibos set cancelado_em = now(), cancelado_por = autor, cancelado_motivo = trim(p_motivo)
+    where id = p_recibo and clinica_id = public.clinica_atual() and cancelado_em is null returning * into r;
+  if r.id is null then
+    raise exception 'Este recibo não existe ou já foi cancelado.' using errcode = '23514';
+  end if;
+  insert into public.audit_logs (clinica_id, action, entity, entity_id, details)
+    values (r.clinica_id, 'RECIBO_CANCELADO', 'Recibo', r.id::text, format('Cancelou o recibo nº %s. Motivo: %s', r.numero, r.cancelado_motivo));
+end;
+$$ language plpgsql security definer set search_path = '';
+
+-- Marca os recibos que saíram no arquivo do Receita Saúde, para não irem duas vezes.
+create or replace function public.recibos_marcar_receita(p_ids uuid[])
+returns int as $$
+declare
+  n int;
+begin
+  perform public.exigir_financeiro();
+  update public.recibos set receita_saude_em = now()
+    where id = any (p_ids) and clinica_id = public.clinica_atual() and cancelado_em is null and receita_saude_em is null;
+  get diagnostics n = row_count;
+  return n;
+end;
+$$ language plpgsql security definer set search_path = '';
+
+-- Fecha o repasse do profissional no período e cria a conta a pagar. p_total é o que a pessoa viu na tela.
+create or replace function public.repasse_fechar(p_profissional uuid, p_de date, p_ate date, p_vencimento date, p_total numeric)
+returns uuid as $$
+declare
+  autor text := public.exigir_financeiro();
+  empresa uuid := public.clinica_atual();
+  regra public.repasse_regras;
+  r public.repasses;
+  conta uuid;
+  titulo uuid;
+begin
+  -- A trava na regra faz dois fechamentos do mesmo profissional esperarem a vez.
+  select * into regra from public.repasse_regras where profissional_id = p_profissional and clinica_id = empresa for update;
+  if regra.id is null then
+    raise exception 'Cadastre antes a regra de repasse deste profissional.' using errcode = '23514';
+  end if;
+  if p_de is null or p_ate is null or p_vencimento is null or p_de > p_ate or p_ate > public.hoje() then
+    raise exception 'Confira as datas: o período vai até hoje, no máximo.' using errcode = '23514';
+  end if;
+  select id into conta from public.plano_contas where clinica_id = empresa and codigo = '4.01';
+  if conta is null then
+    raise exception 'Crie no plano de contas a conta 4.01, Repasse a profissionais.' using errcode = '23514';
+  end if;
+  insert into public.repasses (clinica_id, profissional_id, profissional_nome, de, ate, regra_tipo, regra_valor, fechado_por)
+    values (empresa, p_profissional, (select full_name from public.users where id = p_profissional), p_de, p_ate, regra.tipo, regra.valor, autor)
+    returning * into r;
+  with travados as (
+    select * from public.pagamentos p
+      where p.clinica_id = empresa and p.profissional_id = p_profissional and p.status = 'pago' and p.data_pagamento between p_de and p_ate
+        and public.valor_recebido(p.status, p.valor, p.valor_pago) > 0
+        and not exists (select 1 from public.repasse_itens i where i.pagamento_id = p.id and i.ativo)
+      for update
+  )
+  insert into public.repasse_itens (clinica_id, repasse_id, pagamento_id, paciente_nome, descricao, data_pagamento, recebido, valor)
+    select empresa, r.id, t.id, t.paciente_nome, coalesce(t.descricao, t.tipo), t.data_pagamento, v.recebido,
+      case regra.tipo when 'fixo' then least(regra.valor, v.recebido) else round(v.recebido * regra.valor / 100, 2) end
+    from travados t cross join lateral (select public.valor_recebido(t.status, t.valor, t.valor_pago) recebido) v;
+  update public.repasses x set (quantidade, recebido, valor) = (select count(*), coalesce(sum(i.recebido), 0), coalesce(sum(i.valor), 0) from public.repasse_itens i where i.repasse_id = x.id)
+    where x.id = r.id returning * into r;
+  if r.valor <= 0 then
+    raise exception 'Não há valor a repassar neste período.' using errcode = '23514';
+  end if;
+  if r.valor is distinct from p_total then
+    raise exception 'Os pagamentos mudaram enquanto você conferia. Veja o novo total antes de fechar.' using errcode = '23514';
+  end if;
+  insert into public.titulos (clinica_id, lado, descricao, plano_conta_id, valor, vencimento)
+    values (empresa, 'PAGAR', format('Repasse a %s, de %s a %s', r.profissional_nome, to_char(p_de, 'DD/MM/YYYY'), to_char(p_ate, 'DD/MM/YYYY')), conta, r.valor, p_vencimento)
+    returning id into titulo;
+  update public.repasses set titulo_id = titulo where id = r.id;
+  insert into public.audit_logs (clinica_id, action, entity, entity_id, details)
+    values (empresa, 'REPASSE_FECHADO', 'Repasse', r.id::text, format('Fechou o repasse a %s: %s pagamento(s), R$ %s.', r.profissional_nome, r.quantidade, r.valor));
+  return r.id;
+end;
+$$ language plpgsql security definer set search_path = '';
+
+-- Devolve os pagamentos para um próximo fechamento. Com baixa na conta a pagar, guard_titulos recusa.
+create or replace function public.repasse_cancelar(p_repasse uuid, p_motivo text)
+returns void as $$
+declare
+  autor text := public.exigir_financeiro();
+  r public.repasses;
+begin
+  perform public.exigir_motivo(p_motivo);
+  update public.repasses set cancelado_em = now(), cancelado_por = autor, cancelado_motivo = trim(p_motivo)
+    where id = p_repasse and clinica_id = public.clinica_atual() and cancelado_em is null returning * into r;
+  if r.id is null then
+    raise exception 'Este repasse não existe ou já foi cancelado.' using errcode = '23514';
+  end if;
+  update public.titulos set cancelado = true where id = r.titulo_id and not cancelado;
+  update public.repasse_itens set ativo = false where repasse_id = r.id;
+  insert into public.audit_logs (clinica_id, action, entity, entity_id, details)
+    values (r.clinica_id, 'REPASSE_CANCELADO', 'Repasse', r.id::text, format('Cancelou o repasse a %s. Motivo: %s', r.profissional_nome, r.cancelado_motivo));
+end;
+$$ language plpgsql security definer set search_path = '';
+
+revoke execute on function public.exigir_financeiro() from public, anon, authenticated;
+revoke execute on function public.recibo_emitir(uuid, jsonb), public.recibo_cancelar(uuid, text), public.recibos_marcar_receita(uuid[]),
+  public.repasse_fechar(uuid, date, date, date, numeric), public.repasse_cancelar(uuid, text) from public, anon;
+grant execute on function public.recibo_emitir(uuid, jsonb), public.recibo_cancelar(uuid, text), public.recibos_marcar_receita(uuid[]),
+  public.repasse_fechar(uuid, date, date, date, numeric), public.repasse_cancelar(uuid, text) to authenticated;
+
 create or replace function public.guard_titulos()
 returns trigger as $$
 declare
@@ -3791,6 +4133,7 @@ begin
     ('orcamentos', '''controladoria.view'', ''controladoria.manage''', '''controladoria.manage'''),
     ('contas_bancarias', '''financeiro.view'', ''financeiro.manage'', ''controladoria.view''', '''financeiro.manage'''),
     ('despesas_recorrentes', '''financeiro.view'', ''financeiro.manage''', '''financeiro.manage'''),
+    ('repasse_regras', '''financeiro.view'', ''financeiro.manage''', '''financeiro.manage'''),
     ('titulos', '''financeiro.view'', ''financeiro.manage'', ''financeiro.aprovar'', ''controladoria.view''', '''financeiro.manage'''),
     ('titulo_baixas', '''financeiro.view'', ''financeiro.manage'', ''financeiro.aprovar'', ''controladoria.view''', '''financeiro.manage'''),
     ('movimentos_bancarios', '''financeiro.view'', ''financeiro.manage'', ''controladoria.view''', '''financeiro.manage''')
@@ -3804,6 +4147,21 @@ begin
       r.tabela || '_write', r.tabela, r.grava, r.grava);
   end loop;
 end $$;
+
+-- Recibo e repasse: só leitura pela API; quem grava são as funções. O paciente vê os próprios recibos.
+alter table public.recibos enable row level security;
+drop policy if exists "recibos_select" on public.recibos;
+create policy "recibos_select" on public.recibos for select to authenticated
+  using ((select public.current_user_has_any('financeiro.view', 'financeiro.manage'))
+    or ((select public.current_user_has_any('portal.pagamentos.view')) and paciente_id in (select public.current_user_paciente_ids())));
+alter table public.repasses enable row level security;
+drop policy if exists "repasses_select" on public.repasses;
+create policy "repasses_select" on public.repasses for select to authenticated
+  using ((select public.current_user_has_any('financeiro.view', 'financeiro.manage')));
+alter table public.repasse_itens enable row level security;
+drop policy if exists "repasse_itens_select" on public.repasse_itens;
+create policy "repasse_itens_select" on public.repasse_itens for select to authenticated
+  using ((select public.current_user_has_any('financeiro.view', 'financeiro.manage')));
 
 -- Baixa não se edita: estorna (exclui) e lança de novo. Assim a conferência de saldo sempre roda.
 drop policy if exists "titulo_baixas_write" on public.titulo_baixas;

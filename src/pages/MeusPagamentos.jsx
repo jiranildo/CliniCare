@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { MeusRecibos } from "@/components/portal/MeusRecibos";
 import { paraData, vencida } from '@/lib/datas';
 
 export default function MeusPagamentos() {
@@ -273,6 +274,7 @@ export default function MeusPagamentos() {
             )}
           </CardContent>
         </Card>
+        <MeusRecibos paciente={paciente} />
       </div>
     </div>
   );

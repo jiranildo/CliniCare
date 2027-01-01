@@ -26,11 +26,11 @@ ${doc.cancelado_em ? `<p class="cancelado">DOCUMENTO CANCELADO: ${e(doc.cancelad
 }
 
 /** Abre a impressão do navegador, de onde também se salva em PDF. */
-export function imprimirDocumento(doc) {
+export function imprimirPagina(html) {
   const quadro = document.createElement('iframe');
   quadro.title = 'Impressão';
   quadro.style.cssText = 'position:fixed;width:0;height:0;border:0';
-  quadro.srcdoc = paginaDoDocumento(doc);
+  quadro.srcdoc = html;
   quadro.onload = () => {
     quadro.contentWindow.onafterprint = () => quadro.remove();
     quadro.contentWindow.focus();
@@ -38,3 +38,4 @@ export function imprimirDocumento(doc) {
   };
   document.body.append(quadro);
 }
+export const imprimirDocumento = (doc) => imprimirPagina(paginaDoDocumento(doc));

@@ -7,6 +7,7 @@ import { centavos } from '../lib/modulos/financas.js';
 import { ESPECIALIDADES_INICIAIS, MODELOS_INICIAIS, TIPOS_INICIAIS } from '../lib/modulos/modelos-iniciais.js';
 import { regrasDaConfig } from '../lib/modulos/integracoes.js';
 import { prepararFila } from './localFila.js';
+import { aoExcluirPagamento, prepararFinancas, regrasDoPagamento } from './localFinancas.js';
 import { aoExcluirDaJornada, prepararJornada, regrasDaJornada } from './localJornada.js';
 import { PERFIS_PADRAO } from '../lib/rbac/default-roles.js';
 
@@ -71,6 +72,7 @@ export function prepararModulos(db) {
   db.integracao_configs ??= [];
   prepararFila(db);
   prepararJornada(db);
+  prepararFinancas(db);
   prepararEspecialidades(db);
   if (Array.isArray(db.empresas)) return db;
   TABELAS.forEach((t) => { db[t] ??= []; });
@@ -123,6 +125,7 @@ export function aplicarRegras(db, tabela, r, antes, ator, agora = new Date().toI
     throw new Error('Razão social, CNPJ e assinatura: só o CliniCare altera.');
   }
   regrasDaJornada(db, tabela, r, antes, ator);
+  regrasDoPagamento(db, tabela, r, antes);
   if (tabela === 'integracao_configs') regrasDaConfig(r, antes);
   if (tabela === 'documentos_clinicos') {
     const iguais = (a, b) => ['tipo', 'titulo', 'conteudo', 'cancelado_motivo'].every((c) => (a[c] || null) === (b[c] || null));
@@ -225,6 +228,7 @@ const EM_USO = {
 /** Bloqueia a exclusão de registro em uso e apaga os dependentes. */
 export function aoExcluir(db, tabela, id) {
   aoExcluirDaJornada(db, tabela, id);
+  aoExcluirPagamento(db, tabela, id);
   if (tabela === 'documentos_clinicos') throw new Error('Documento emitido não é excluído: cancele-o.');
   if (tabela === 'tipos_modelo' && db.modelos_clinicos.some((m) => m.tipo_id === id)) throw new Error('Este tipo tem modelos. Desative-o em vez de excluir.');
   if (tabela === 'odontograma_registros') throw new Error('Registro do mapa dos dentes não é excluído: anule-o.');

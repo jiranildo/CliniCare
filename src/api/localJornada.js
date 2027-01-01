@@ -96,7 +96,7 @@ export function concluirAtendimento(db, { p_evolucao, p_retorno }, ator) {
       cobranca = coberto ? 'plano' : 'criada';
       if (!coberto) {
         db.pagamentos.unshift({
-          id: novoId('pag'), agendamento_id: a.id, paciente_id: a.paciente_id, paciente_nome: a.paciente_nome, valor: a.valor, valor_pago: 0, data_vencimento: a.data,
+          id: novoId('pag'), agendamento_id: a.id, profissional_id: ator.id, profissional_nome: ator.full_name, paciente_id: a.paciente_id, paciente_nome: a.paciente_nome, valor: a.valor, valor_pago: 0, data_vencimento: a.data,
           status: 'pendente', tipo: 'consulta', descricao: `Consulta de ${paraData(a.data).toLocaleDateString('pt-BR')} com ${ator.full_name}`, created_at: agora(),
         });
       }
