@@ -21,14 +21,14 @@ const ROTULO = 'block text-xs font-semibold text-slate-600 mb-1';
 const relogio = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 const avisar = (title) => (e) => toast({ variant: 'destructive', title, description: e.message });
 
-const useAnexos = (pacienteId) => useQuery({
+export const useAnexos = (pacienteId) => useQuery({
   queryKey: ['paciente-arquivos', pacienteId],
   queryFn: () => base44.entities.PacienteArquivo.filter({ paciente_id: pacienteId }, '-created_at'),
   enabled: Boolean(pacienteId),
 });
 
 /** Toca som ou vídeo na própria tela. O link só é pedido no clique. */
-function Tocador({ anexo }) {
+export function Tocador({ anexo }) {
   const [link, setLink] = useState('');
   const [falhou, setFalhou] = useState(false);
   const abrir = async () => {
@@ -47,6 +47,17 @@ function Tocador({ anexo }) {
   return video ? <video {...comum} playsInline className="w-full max-w-xl max-h-96 rounded-lg bg-slate-950" /> : <audio {...comum} className="w-full max-w-xl" />;
 }
 
+/** Texto original devolvido pela transcrição, só para ler. */
+export function Transcricao({ anexo, aberta = false }) {
+  if (!anexo.transcrito_em) return null;
+  return (
+    <details open={aberta} className="text-sm text-slate-700">
+      <summary className="cursor-pointer font-semibold text-[#1B365D]">Transcrição</summary>
+      <p className="mt-1 whitespace-pre-wrap break-words max-h-60 overflow-y-auto rolagem-suave">{anexo.transcricao || 'Nenhuma fala foi reconhecida neste áudio.'}</p>
+    </details>
+  );
+}
+
 function Lista({ anexos, aoRemover, atendimentoDe }) {
   return (
     <ul className="divide-y divide-slate-100">
@@ -57,7 +68,7 @@ function Lista({ anexos, aoRemover, atendimentoDe }) {
               <p className="text-sm font-semibold text-slate-800 break-words">{a.descricao || a.nome}</p>
               <p className="text-xs text-slate-500 break-words">
                 {[a.descricao && a.nome, new Date(a.created_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }), a.tamanho && tamanhoLegivel(a.tamanho),
-                  atendimentoDe?.(a), a.autorizado_por && `autorizado por ${a.autorizado_por}`].filter(Boolean).join(' · ')}
+                  atendimentoDe?.(a), a.origem === 'relato' ? 'voz do profissional' : a.autorizado_por && `autorizado por ${a.autorizado_por}`].filter(Boolean).join(' · ')}
               </p>
             </div>
             <div className="flex gap-1">
@@ -66,6 +77,7 @@ function Lista({ anexos, aoRemover, atendimentoDe }) {
             </div>
           </div>
           {ehMidia(a.tipo) && <Tocador anexo={a} />}
+          <Transcricao anexo={a} />
         </li>
       ))}
     </ul>
@@ -120,16 +132,10 @@ function NovoAnexo({ paciente, evolucaoId, aoFechar }) {
   };
   const enviarUm = async (file) => {
     const tipo = tipoDoArquivo(file);
-    const caminho = await base44.arquivos.enviar({ pacienteId: paciente.id, tipo: regraDoAnexo(file), file });
-    try {
-      await base44.entities.PacienteArquivo.create({
-        paciente_id: paciente.id, evolucao_id: evolucaoId || null, nome: file.name, caminho, tipo, tamanho: file.size,
-        descricao: descricao.trim() || null, autorizado_por: ehMidia(tipo) ? autorizado.trim() : null,
-      });
-    } catch (e) {
-      await base44.arquivos.remover(caminho).catch(() => {});
-      throw e;
-    }
+    await base44.arquivos.anexar({
+      file, paciente_id: paciente.id, evolucao_id: evolucaoId || null,
+      descricao: descricao.trim() || null, autorizado_por: ehMidia(tipo) ? autorizado.trim() : null,
+    });
   };
   const salvar = async (e) => {
     e.preventDefault();

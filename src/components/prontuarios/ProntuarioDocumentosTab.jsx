@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { base44 } from '@/api/base44Client';
 import { toast } from '@/components/ui/use-toast';
 import { useAuth } from '@/lib/AuthContext';
+import { ComplementoGravado } from '@/components/atendimento/GravadorRelato';
 import { AssinarDocumento } from '@/components/prontuarios/AssinarDocumento';
 import { PaletaFonetica } from '@/components/especialidades/CampoFonetico';
 import { NovaReceita } from '@/components/prontuarios/NovaReceita';
@@ -71,6 +72,13 @@ function NovoDocumento({ paciente, evolucao, inicial, aoEmitir, aoFechar }) {
     setDados((d) => ({ ...d, conteudo: d.conteudo.slice(0, de) + evolucao[campo].trim() + d.conteudo.slice(ate) }));
     texto.current.focus();
   };
+  const ditado = (texto_) => {
+    const { selectionStart: de, selectionEnd: ate } = texto.current;
+    setDados((d) => {
+      const [antes, depois] = [d.conteudo.slice(0, de), d.conteudo.slice(ate)];
+      return { ...d, conteudo: `${antes}${antes && !/\s$/.test(antes) ? '\n' : ''}${texto_}${depois && !/^\s/.test(depois) ? '\n' : ''}${depois}` };
+    });
+  };
   const referencia = modelos.find((m) => m.id === dados.modelo)?.referencia;
   const aviso = tipos.find((t) => t.nome === dados.tipo)?.aviso;
   const rotulo = 'block text-xs font-semibold text-slate-600 mb-1';
@@ -110,6 +118,11 @@ function NovoDocumento({ paciente, evolucao, inicial, aoEmitir, aoFechar }) {
           <label className="block"><span className={rotulo}>Texto *</span>
             <textarea ref={texto} required rows={14} value={dados.conteudo} onChange={mudar('conteudo')} className={CLASSE_CAMPO} />
           </label>
+          <div>
+            <p className={rotulo}>Complementar por voz</p>
+            <p className="text-xs text-slate-500 mb-2">Grave, transcreva e o texto entra onde está o cursor. O áudio fica nos anexos do paciente.</p>
+            <ComplementoGravado paciente={paciente} descricao="Relato para documento" aoTranscrever={ditado} />
+          </div>
           {/^fono/i.test(user?.especialidade || '') && <PaletaFonetica caixa={texto} valor={dados.conteudo} mudar={(conteudo) => setDados((d) => ({ ...d, conteudo }))} />}
           {nomeSocial(paciente) && (
             <label className="flex items-start gap-2 text-sm text-slate-700">

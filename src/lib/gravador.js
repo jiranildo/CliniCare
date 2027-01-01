@@ -1,5 +1,5 @@
 /**
- * Grava a sessão em trechos e envia um por vez, na ordem. O áudio fica só na memória e é solto depois de transcrito.
+ * Grava em trechos e envia um por vez, na ordem. O áudio fica na memória só até `enviar` terminar.
  * Não depende do React: se a tela fechar, o microfone para e o que já foi gravado termina de ser enviado.
  */
 const TRECHO = 5 * 60 * 1000; // cabe no limite dos provedores e perde pouco se algo falhar
@@ -15,10 +15,10 @@ const MOTIVOS = {
 
 /** `enviar({ audio, segundos })` precisa falhar com uma mensagem que possa ser mostrada. */
 export function criarGravador({ enviar, trecho = TRECHO, midia = () => navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true } }), Gravador = globalThis.MediaRecorder, taxa = 32000 }) {
-  let estado = { gravando: false, segundos: 0, pendentes: 0, erro: '', aviso: '' };
+  let estado = { gravando: false, pausado: false, segundos: 0, pendentes: 0, erro: '', aviso: '' };
   const ouvintes = new Set();
   const fila = [];
-  let fluxo; let atual; let inicio = 0; let anteriores = 0; let relogio; let enviando = false; let abrindo = false; let desistiu = false; let descartado = false; let tela;
+  let fluxo; let atual; let inicio = 0; let anteriores = 0; let relogio; let enviando = false; let abrindo = false; let desistiu = false; let descartado = false; let tela; let pausa = 0; let tamanho = trecho;
 
   const mudar = (novo) => {
     estado = { ...estado, ...novo };
@@ -35,7 +35,7 @@ export function criarGravador({ enviar, trecho = TRECHO, midia = () => navigator
         if (fila[0] === primeiro) fila.shift();
         mudar({ pendentes: fila.length });
       } catch (e) {
-        if (!descartado) mudar({ erro: e?.message || 'O trecho não foi transcrito.' });
+        if (!descartado) mudar({ erro: e?.message || 'O áudio não foi guardado.' });
       }
     }
     enviando = false;
@@ -51,7 +51,7 @@ export function criarGravador({ enviar, trecho = TRECHO, midia = () => navigator
       if (descartado) return;
       // Parou sem ninguém pedir: melhor avisar do que parecer que segue gravando.
       if (!g.fim) parar('A gravação foi interrompida pelo navegador.');
-      const segundos = Math.round(((g.fim || Date.now()) - comeco) / 1000);
+      const segundos = Math.round(((g.fim || Date.now()) - comeco - (g.parado || 0)) / 1000);
       // Menos de um segundo é só o clique no botão.
       if (partes.length && segundos >= 1) fila.push({ audio: new Blob(partes, { type: g.mimeType || tipo }), segundos });
       mudar({ pendentes: fila.length });
@@ -62,7 +62,7 @@ export function criarGravador({ enviar, trecho = TRECHO, midia = () => navigator
   }
   function fecharTrecho() {
     if (!atual) return;
-    atual.g.fim = Date.now();
+    atual.g.fim = pausa || Date.now();
     if (atual.g.state !== 'inactive') atual.g.stop();
     atual = undefined;
   }
@@ -71,10 +71,11 @@ export function criarGravador({ enviar, trecho = TRECHO, midia = () => navigator
     if (abrindo) desistiu = true;
     if (!estado.gravando) return;
     clearInterval(relogio);
-    anteriores += Date.now() - inicio;
+    anteriores += (pausa || Date.now()) - inicio;
     // O trecho que está fechando já conta como pendente, para ninguém concluir o atendimento antes dele.
-    mudar({ gravando: false, segundos: Math.round(anteriores / 1000), pendentes: fila.length + 1, aviso });
+    mudar({ gravando: false, pausado: false, segundos: Math.round(anteriores / 1000), pendentes: fila.length + 1, aviso });
     fecharTrecho();
+    pausa = 0;
     fluxo.getTracks().forEach((t) => { t.onended = null; t.stop(); });
     tela?.release?.().catch(() => {});
     tela = undefined;
@@ -84,8 +85,11 @@ export function criarGravador({ enviar, trecho = TRECHO, midia = () => navigator
     estado: () => estado,
     ouvir: (f) => { ouvintes.add(f); return () => ouvintes.delete(f); },
     parado: () => !estado.gravando && !fila.length && !enviando && !estado.pendentes,
-    async iniciar() {
+    /** `novo`: zera o relógio. `trecho`: tamanho de cada parte nesta gravação. */
+    async iniciar({ novo = false, trecho: pedido = trecho } = {}) {
       if (estado.gravando || abrindo) return;
+      tamanho = pedido;
+      if (novo) anteriores = 0;
       abrindo = true;
       desistiu = false;
       descartado = false;
@@ -105,9 +109,10 @@ export function criarGravador({ enviar, trecho = TRECHO, midia = () => navigator
       } finally {
         abrindo = false;
       }
-      mudar({ gravando: true, aviso: '' });
+      mudar({ gravando: true, pausado: false, aviso: '', segundos: Math.round(anteriores / 1000) });
       relogio = setInterval(() => {
-        if (Date.now() - atual.comeco >= trecho) {
+        if (pausa) return;
+        if (Date.now() - atual.comeco >= tamanho) {
           fecharTrecho();
           abrirTrecho();
         }
@@ -117,6 +122,23 @@ export function criarGravador({ enviar, trecho = TRECHO, midia = () => navigator
       globalThis.navigator?.wakeLock?.request('screen').then((t) => { if (estado.gravando) tela = t; else t.release(); }).catch(() => {});
     },
     parar,
+    pausar() {
+      if (!estado.gravando || pausa) return;
+      pausa = Date.now();
+      atual.g.pause();
+      mudar({ pausado: true });
+    },
+    continuar() {
+      if (!pausa) return;
+      // O tempo parado não conta nem na gravação nem no trecho.
+      const parado = Date.now() - pausa;
+      inicio += parado;
+      atual.comeco += parado;
+      atual.g.parado = (atual.g.parado || 0) + parado;
+      pausa = 0;
+      atual.g.resume();
+      mudar({ pausado: false });
+    },
     tentarDeNovo() {
       mudar({ erro: '' });
       return esvaziar();

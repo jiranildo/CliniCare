@@ -129,7 +129,7 @@ export function aplicarRegras(db, tabela, r, antes, ator, agora = new Date().toI
   regrasDaJornada(db, tabela, r, antes, ator);
   regrasDoPagamento(db, tabela, r, antes);
   if (tabela === 'integracao_configs') regrasDaConfig(r, antes);
-  if (tabela === 'paciente_arquivos' && !antes && /^(audio|video)\//i.test(r.tipo || '') && !r.autorizado_por?.trim()) {
+  if (tabela === 'paciente_arquivos' && !antes && /^(audio|video)\//i.test(r.tipo || '') && r.origem !== 'relato' && !r.autorizado_por?.trim()) {
     throw new Error('Informe quem autorizou guardar o som ou o vídeo.');
   }
   if (tabela === 'paciente_arquivos' && !antes && r.evolucao_id && db.evolucoes?.find((e) => e.id === r.evolucao_id)?.concluido_em) {

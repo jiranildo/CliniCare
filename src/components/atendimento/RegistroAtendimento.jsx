@@ -3,7 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Mic, MicOff, Save, Sparkles } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { ConcluirModal } from '@/components/atendimento/ConcluirModal';
-import { GravacaoSessao } from '@/components/atendimento/GravacaoSessao';
+import { useServicosDeIA } from '@/components/atendimento/GravadorRelato';
+import { RelatarAtendimento } from '@/components/atendimento/RelatarAtendimento';
 import { useDitado } from '@/components/atendimento/useDitado';
 import { Abas, Painel } from '@/components/common/Blocos';
 import { CLASSE_CAMPO } from '@/components/common/FormularioModal';
@@ -82,6 +83,7 @@ export function RegistroAtendimento({ paciente, agendamento, evolucao, evolucoes
   const gravado = useRef(JSON.stringify(formData));
   const idGravado = useRef(evolucao?.id);
   const espera = useRef(Promise.resolve());
+  const jaSalvar = useRef(false); // texto transcrito ou da IA não espera a pausa
   // Só abrir a tela não cria registro: precisa haver algo escrito.
   const queixaInicial = agendamento?.motivo || '';
   const escrito = () => {
@@ -116,7 +118,8 @@ export function RegistroAtendimento({ paciente, agendamento, evolucao, evolucoes
 
   useEffect(() => {
     if (!pendente()) return undefined;
-    const t = setTimeout(() => salvar().catch(() => {}), PAUSA);
+    const t = setTimeout(() => salvar().catch(() => {}), jaSalvar.current ? 0 : PAUSA);
+    jaSalvar.current = false;
     return () => clearTimeout(t);
   }, [formData, salvar]);
   // Saiu da tela ou trocou de aba do navegador: guarda o que falta.
@@ -135,6 +138,9 @@ export function RegistroAtendimento({ paciente, agendamento, evolucao, evolucoes
     };
   }, [salvar, cliente]);
 
+  const usarRelato = useCallback((f) => { jaSalvar.current = true; setFormData(f); }, []);
+  const prepararRegistro = useCallback(() => salvar(true), [salvar]);
+  const { transcricao } = useServicosDeIA();
   const mudar = (campo) => (e) => setFormData((d) => ({ ...d, [campo]: e.target.value }));
   const mudarFicha = useCallback((ficha) => setFormData((d) => ({ ...d, ficha })), []);
   const ditado = useDitado((trecho) => setFormData((d) => ({ ...d, evolucao: [d.evolucao, trecho].filter(Boolean).join(' ') })));
@@ -155,7 +161,7 @@ export function RegistroAtendimento({ paciente, agendamento, evolucao, evolucoes
     setGerando(true);
     try {
       const resumo = await base44.integrations.Core.InvokeLLM({ prompt: pedidoDeResumo(formData, user?.especialidade), paciente });
-      setFormData((d) => ({ ...d, resumo }));
+      setFormData((d) => ({ ...d, resumo, ia_em: d.ia_em || new Date().toISOString() }));
     } catch (e) {
       toast({ variant: 'destructive', title: 'Resumo não gerado', description: e.message });
     } finally {
@@ -177,10 +183,6 @@ export function RegistroAtendimento({ paciente, agendamento, evolucao, evolucoes
     <div className="space-y-4">
       <Abas abas={abas} ativa={aba} mudar={abrir} />
       <div className={aba === 'registro' ? 'space-y-4' : 'hidden'}>
-        {pode('relatorios.ai.generate') && (
-          <GravacaoSessao paciente={paciente} evolucaoId={id} prepararRegistro={() => salvar(true)} registro={formData} especialidade={user?.especialidade}
-            aoOcupar={setGravandoSessao} aoUsar={setFormData} />
-        )}
         <Painel>
           <div className="p-5 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -193,16 +195,20 @@ export function RegistroAtendimento({ paciente, agendamento, evolucao, evolucoes
               </label>
             </div>
             <label className="block"><span className={ROTULO}>Queixa</span><input value={formData.queixa || ''} onChange={mudar('queixa')} placeholder="Motivo do atendimento" className={CLASSE_CAMPO} /></label>
+            {!user?.empresa?.suporte && (
+              <RelatarAtendimento paciente={paciente} evolucaoId={id} prepararRegistro={prepararRegistro} registro={formData} especialidade={user?.especialidade}
+                aoOcupar={setGravandoSessao} aoUsar={usarRelato} />
+            )}
             <div>
               <div className="flex flex-wrap items-end justify-between gap-2 mb-1">
                 <label htmlFor="descricao-do-atendimento" className="text-xs font-semibold text-slate-600">Descrição do atendimento *</label>
-                {ditado.disponivel && (
+                {ditado.disponivel && !transcricao && (
                   <Button type="button" size="sm" variant={ditado.ouvindo ? 'destructive' : 'outline'} onClick={ditado.alternar}>
                     {ditado.ouvindo ? <><MicOff /> Parar ditado</> : <><Mic /> Ditar</>}
                   </Button>
                 )}
               </div>
-              <textarea id="descricao-do-atendimento" rows={9} value={formData.evolucao || ''} onChange={mudar('evolucao')} placeholder="O que foi observado e realizado" className={CLASSE_CAMPO} />
+              <textarea id="descricao-do-atendimento" rows={12} value={formData.evolucao || ''} onChange={mudar('evolucao')} placeholder="O que foi observado e realizado" className={CLASSE_CAMPO} />
             </div>
             <label className="block"><span className={ROTULO}>Conduta e orientações</span><textarea rows={3} value={formData.conduta || ''} onChange={mudar('conduta')} className={CLASSE_CAMPO} /></label>
             <details open={Object.keys(SINAIS).some((c) => evolucao?.[c])}>
@@ -232,7 +238,7 @@ export function RegistroAtendimento({ paciente, agendamento, evolucao, evolucoes
         <p role="status" className={`text-xs sm:text-sm ${salvo.erro ? 'text-rose-700' : 'text-slate-500'}`}>{situacao}</p>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" disabled={salvo.salvando} onClick={() => salvar(true).catch(() => {})}><Save /> {formData.status === RASCUNHO ? 'Salvar rascunho' : 'Salvar'}</Button>
-          <Button type="button" disabled={gravandoSessao || !formData.evolucao?.trim()} title={gravandoSessao ? 'Pare a gravação e espere a transcrição terminar' : formData.evolucao?.trim() ? undefined : 'Descreva o atendimento antes'} onClick={() => setConcluindo(true)}><CheckCircle2 /> Concluir</Button>
+          <Button type="button" disabled={gravandoSessao || !formData.evolucao?.trim()} title={gravandoSessao ? 'Pare a gravação e espere terminar de guardar e transcrever' : formData.evolucao?.trim() ? undefined : 'Descreva o atendimento antes'} onClick={() => setConcluindo(true)}><CheckCircle2 /> Concluir</Button>
         </div>
       </div>
       {concluindo && <ConcluirModal paciente={paciente} agendamento={agendamento} profissional={user?.id} podeAgendar={pode('agenda.manage', 'agendamentos.manage')}

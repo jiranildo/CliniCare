@@ -1499,14 +1499,14 @@ create table if not exists public.sessao_gravacoes (
   autorizado_forma text not null check (autorizado_forma in ('verbal', 'escrita')),
   autorizado_em timestamptz not null default now(),
   retirada_em timestamptz, -- o paciente voltou atrás
-  transcricao text check (length(transcricao) <= 400000),
-  rascunho_em timestamptz, -- o texto escrito pela IA entrou no atendimento
   created_at timestamptz not null default now()
 );
 create index if not exists idx_sessao_gravacoes_evolucao on public.sessao_gravacoes (evolucao_id);
 -- Aviso, no prontuário, de que houve gravação e IA. Quem escreve é o banco (ver guard_evolucoes).
 alter table public.evolucoes add column if not exists apoio_ia text;
--- Segundos de cada trecho enviado para transcrever. Nunca guarda o áudio nem o texto.
+-- Quando um texto escrito pela IA entrou neste atendimento.
+alter table public.evolucoes add column if not exists ia_em timestamptz;
+-- Segundos de cada áudio enviado para transcrever. O áudio e o texto ficam em paciente_arquivos.
 create table if not exists public.transcricao_uso (
   id uuid primary key default gen_random_uuid(),
   gravacao_id uuid references public.sessao_gravacoes(id) on delete set null,
@@ -1526,6 +1526,17 @@ alter table public.paciente_arquivos
   add column if not exists evolucao_id uuid references public.evolucoes(id) on delete set null,
   add column if not exists descricao text,
   add column if not exists autorizado_por text;
+-- Áudio gravado na tela: 'relato' é só a voz do profissional; 'conversa' é a sessão, com autorização em sessao_gravacoes.
+-- A transcrição é a original do provedor e ninguém a altera; o texto corrigido vai para o atendimento ou o relatório.
+alter table public.paciente_arquivos
+  add column if not exists origem text check (origem in ('relato', 'conversa')),
+  add column if not exists gravacao_id uuid references public.sessao_gravacoes(id) on delete set null,
+  add column if not exists segundos int check (segundos > 0),
+  add column if not exists transcricao text check (length(transcricao) <= 400000),
+  add column if not exists transcrito_em timestamptz;
+create index if not exists idx_paciente_arquivos_gravacao on public.paciente_arquivos (gravacao_id) where gravacao_id is not null;
+alter table public.transcricao_uso add column if not exists arquivo_id uuid references public.paciente_arquivos(id) on delete set null;
+create index if not exists idx_transcricao_uso_arquivo on public.transcricao_uso (arquivo_id);
 create index if not exists idx_paciente_arquivos_evolucao on public.paciente_arquivos (evolucao_id);
 -- Como a pessoa quer ser chamada. O nome civil continua em nome_completo, para recibo, nota, contrato e autorização.
 alter table public.pacientes add column if not exists nome_social text;
@@ -2719,17 +2730,19 @@ begin
     if tg_op <> 'DELETE' then
       new.concluido_em := null;
       new.apoio_ia := case when tg_op = 'UPDATE' then old.apoio_ia end;
+      -- Depois de marcado, não desmarca.
+      new.ia_em := coalesce(case when tg_op = 'UPDATE' then old.ia_em end, case when new.ia_em is not null then now() end);
     end if;
   elsif tg_op = 'UPDATE' and old.concluido_em is null and new.concluido_em is not null then
-    select * into g from public.sessao_gravacoes
-      where evolucao_id = new.id and (rascunho_em is not null or coalesce(transcricao, '') <> '') order by autorizado_em desc limit 1;
-    if g.id is not null then
-      new.apoio_ia := format('Sessão gravada com autorização %s de %s%s em %s e transcrita por inteligência artificial. O áudio não foi guardado.',
+    select g0.* into g from public.sessao_gravacoes g0
+      where g0.evolucao_id = new.id and exists (select 1 from public.paciente_arquivos a where a.gravacao_id = g0.id) order by g0.autorizado_em desc limit 1;
+    new.apoio_ia := nullif(concat_ws(' ',
+      case when g.id is not null then format('Sessão gravada com autorização %s de %s%s em %s.',
         case g.autorizado_forma when 'verbal' then 'verbal' else 'por escrito' end, g.autorizado_nome, case g.autorizado_por when 'responsavel' then ' (responsável legal)' else '' end,
-        to_char(g.autorizado_em at time zone 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI'))
-        || case when g.rascunho_em is null then '' else format(' O rascunho do texto foi escrito por inteligência artificial e revisado por %s.', coalesce(new.profissional_nome, g.profissional_nome)) end;
-      update public.sessao_gravacoes set transcricao = null where evolucao_id = new.id;
-    end if;
+        to_char(g.autorizado_em at time zone 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI')) end,
+      case when exists (select 1 from public.paciente_arquivos where evolucao_id = new.id and transcrito_em is not null)
+        then 'Áudio transcrito por inteligência artificial. O áudio e a transcrição estão nos anexos deste atendimento.' end,
+      case when new.ia_em is not null then format('Texto escrito com apoio de inteligência artificial e revisado por %s.', coalesce(new.profissional_nome, 'quem atendeu')) end), '');
   end if;
   if tg_op = 'DELETE' then
     return old;
@@ -2745,6 +2758,8 @@ create trigger guard_evolucoes before insert or update or delete on public.evolu
 -- e a exclusão do paciente ou da empresa, feita pelo dono do banco, passa.
 create or replace function public.guard_paciente_arquivos()
 returns trigger as $$
+declare
+  g public.sessao_gravacoes;
 begin
   if tg_op = 'DELETE' then
     if current_user in ('authenticated', 'anon') and exists (select 1 from public.evolucoes where id = old.evolucao_id and concluido_em is not null) then
@@ -2760,7 +2775,24 @@ begin
   if current_user in ('authenticated', 'anon') and exists (select 1 from public.evolucoes where id = new.evolucao_id and concluido_em is not null) then
     raise exception 'O atendimento já foi concluído. Guarde o anexo na aba Anexos do prontuário.' using errcode = '23514';
   end if;
-  if new.tipo ~* '^(audio|video)/' and new.autorizado_por is null then
+  if current_user in ('authenticated', 'anon') then
+    new.transcricao := null;
+    new.transcrito_em := null;
+    if new.origem is not null and new.tipo !~* '^audio/' then
+      raise exception 'A gravação precisa ser um áudio.' using errcode = '23514';
+    end if;
+    if new.origem = 'conversa' then
+      select * into g from public.sessao_gravacoes where id = new.gravacao_id and evolucao_id = new.evolucao_id and profissional_id = auth.uid()
+        and retirada_em is null and autorizado_em > now() - interval '12 hours';
+      if g.id is null then
+        raise exception 'Não há autorização em vigor para gravar esta sessão.' using errcode = '23514';
+      end if;
+      new.autorizado_por := g.autorizado_nome;
+    else
+      new.gravacao_id := null;
+    end if;
+  end if;
+  if new.tipo ~* '^(audio|video)/' and new.autorizado_por is null and new.origem is distinct from 'relato' then
     raise exception 'Informe quem autorizou guardar o som ou o vídeo.' using errcode = '23514';
   end if;
   return new;
@@ -2802,18 +2834,13 @@ begin
     new.paciente_id := e.paciente_id;
     new.autorizado_em := now();
     new.created_at := now();
-    new.retirada_em := null; new.transcricao := null; new.rascunho_em := null;
+    new.retirada_em := null;
     return new;
   end if;
   if old.retirada_em is not null or e.concluido_em is not null then
     raise exception 'Esta gravação já foi encerrada.' using errcode = '23514';
   end if;
-  new := jsonb_populate_record(old, jsonb_build_object('transcricao', new.transcricao,
-    'retirada_em', case when new.retirada_em is not null then now() end,
-    'rascunho_em', case when new.rascunho_em is not null then coalesce(old.rascunho_em, now()) else old.rascunho_em end));
-  if new.retirada_em is not null then
-    new.transcricao := null;
-  end if;
+  new := jsonb_populate_record(old, jsonb_build_object('retirada_em', case when new.retirada_em is not null then now() end));
   return new;
 end;
 $$ language plpgsql set search_path = '';
@@ -2829,7 +2856,10 @@ begin
       values (new.clinica_id, 'GRAVACAO', 'Paciente', new.paciente_id::text, case when tg_op = 'INSERT'
         then format('Autorização %s para gravar a sessão, dada %s.', case new.autorizado_forma when 'verbal' then 'verbal' else 'por escrito' end,
           case new.autorizado_por when 'responsavel' then 'pelo responsável legal' else 'pelo paciente' end)
-        else 'Autorização para gravar a sessão retirada. A transcrição foi apagada.' end);
+        else 'Autorização para gravar a sessão retirada. O áudio e a transcrição foram apagados.' end);
+  end if;
+  if new.retirada_em is not null then
+    delete from public.paciente_arquivos where gravacao_id = new.id;
   end if;
   return null;
 end;
@@ -3593,7 +3623,7 @@ returns jsonb as $$
     'pedidos', (select count(*) from public.ia_uso where created_at >= public.inicio_do_mes()),
     'transcricao', (select coalesce(sum(segundos), 0) from public.transcricao_uso where situacao <> 'erro' and created_at >= public.inicio_do_mes()),
     'transcricao_usuarios', (select coalesce(jsonb_agg(x order by x.segundos desc), '[]') from (
-      select coalesce(usuario_id::text, usuario_nome) id, max(usuario_nome) nome, count(distinct gravacao_id) sessoes, sum(segundos) segundos
+      select coalesce(usuario_id::text, usuario_nome) id, max(usuario_nome) nome, count(distinct coalesce(arquivo_id, gravacao_id)) sessoes, sum(segundos) segundos
       from public.transcricao_uso where situacao <> 'erro' and created_at >= public.inicio_do_mes() group by 1) x),
     'whatsapp', (select count(*) from public.whatsapp_envios where situacao <> 'erro' and created_at >= public.inicio_do_mes()),
     'whatsapp_erros', (select count(*) from public.whatsapp_envios where situacao = 'erro' and created_at >= public.inicio_do_mes()),
@@ -3652,12 +3682,14 @@ returns void as $$
   where id = p_uso and situacao = 'reservado';
 $$ language sql security definer set search_path = '';
 
--- Confere a autorização e separa o tempo antes de enviar o trecho. Sem autorização registrada, nada é transcrito.
-create or replace function public.transcricao_reservar(p_clinica uuid, p_usuario uuid, p_gravacao uuid, p_segundos int)
+-- Confere o áudio e separa o tempo antes de enviar. p_arquivo: já guardado no prontuário, onde a conversa com o paciente
+-- só entra com autorização (guard_paciente_arquivos). Só quem gravou transcreve, e uma vez só.
+drop function if exists public.transcricao_reservar(uuid, uuid, uuid, int);
+create function public.transcricao_reservar(p_clinica uuid, p_usuario uuid, p_arquivo uuid, p_segundos int)
 returns jsonb as $$
 declare
   c public.integracao_configs;
-  g public.sessao_gravacoes;
+  f public.paciente_arquivos;
   pedido int := greatest(coalesce(p_segundos, 0), 1);
   usado bigint;
   novo uuid;
@@ -3666,10 +3698,18 @@ begin
   if c.id is null or not c.ativo then
     raise exception 'A transcrição não está ativa nesta empresa. O administrador ativa na Central de Integração.' using errcode = 'P0001', hint = 'desligada';
   end if;
-  select * into g from public.sessao_gravacoes where id = p_gravacao and clinica_id = p_clinica and profissional_id = p_usuario;
-  if g.id is null or g.retirada_em is not null or g.autorizado_em < now() - interval '12 hours'
-     or exists (select 1 from public.evolucoes where id = g.evolucao_id and concluido_em is not null) then
-    raise exception 'Não há autorização em vigor para gravar esta sessão.' using errcode = 'P0001';
+  select * into f from public.paciente_arquivos where id = p_arquivo and clinica_id = p_clinica and enviado_por = p_usuario and origem is not null;
+  if f.id is null then
+    raise exception 'Só quem gravou pode transcrever este áudio.' using errcode = 'P0001';
+  end if;
+  if f.transcrito_em is not null then
+    raise exception 'Este áudio já foi transcrito. Atualize a página.' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from public.evolucoes where id = f.evolucao_id and concluido_em is not null) then
+    raise exception 'Este atendimento já foi concluído.' using errcode = 'P0001';
+  end if;
+  if exists (select 1 from public.transcricao_uso where arquivo_id = f.id and situacao = 'reservado' and created_at > now() - interval '3 minutes') then
+    raise exception 'Este áudio já está sendo transcrito. Espere alguns minutos.' using errcode = 'P0001';
   end if;
   if c.limite_mes is not null then
     select coalesce(sum(segundos), 0) into usado from public.transcricao_uso
@@ -3685,16 +3725,19 @@ begin
       raise exception 'O seu limite mensal de transcrição foi atingido.' using errcode = 'P0001', hint = 'limite';
     end if;
   end if;
-  insert into public.transcricao_uso (clinica_id, gravacao_id, usuario_id, usuario_nome, provedor, modelo, segundos)
-    values (p_clinica, g.id, p_usuario, (select full_name from public.users where id = p_usuario), c.provedor, c.opcoes ->> 'modelo', pedido) returning id into novo;
-  return jsonb_build_object('id', novo, 'provedor', c.provedor, 'opcoes', c.opcoes, 'paciente_id', g.paciente_id,
-    'primeiro', (select count(*) = 1 from public.transcricao_uso where gravacao_id = g.id),
+  insert into public.transcricao_uso (clinica_id, arquivo_id, gravacao_id, usuario_id, usuario_nome, provedor, modelo, segundos)
+    values (p_clinica, f.id, f.gravacao_id, p_usuario, (select full_name from public.users where id = p_usuario), c.provedor, c.opcoes ->> 'modelo', pedido) returning id into novo;
+  return jsonb_build_object('id', novo, 'provedor', c.provedor, 'opcoes', c.opcoes, 'paciente_id', f.paciente_id,
+    'primeiro', (select count(*) = 1 from public.transcricao_uso where arquivo_id = f.id),
     'cifrado', (select cifrado from public.integracao_segredos where config_id = c.id));
 end;
 $$ language plpgsql security definer set search_path = '';
 
-create or replace function public.transcricao_concluir(p_uso uuid, p_ok boolean)
+drop function if exists public.transcricao_concluir(uuid, boolean);
+create or replace function public.transcricao_concluir(p_uso uuid, p_ok boolean, p_texto text default null)
 returns void as $$
+  update public.paciente_arquivos set transcricao = p_texto, transcrito_em = now()
+    where p_ok and transcrito_em is null and id = (select arquivo_id from public.transcricao_uso where id = p_uso and situacao = 'reservado');
   update public.transcricao_uso set situacao = case when p_ok then 'concluido' else 'erro' end where id = p_uso and situacao = 'reservado';
 $$ language sql security definer set search_path = '';
 
@@ -3780,7 +3823,7 @@ $$ language sql security definer stable set search_path = '';
 revoke execute on function public.ia_reservar(uuid, uuid, int) from public, anon, authenticated;
 revoke execute on function public.ia_concluir(uuid, boolean, int, int) from public, anon, authenticated;
 revoke execute on function public.transcricao_reservar(uuid, uuid, uuid, int) from public, anon, authenticated;
-revoke execute on function public.transcricao_concluir(uuid, boolean) from public, anon, authenticated;
+revoke execute on function public.transcricao_concluir(uuid, boolean, text) from public, anon, authenticated;
 revoke execute on function public.whatsapp_reservar(uuid, uuid, uuid) from public, anon, authenticated;
 revoke execute on function public.whatsapp_concluir(uuid, boolean, text, text) from public, anon, authenticated;
 revoke execute on function public.whatsapp_pendentes() from public, anon, authenticated;
