@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, Database, KeyRound, LogOut, Search, ShieldCheck, UserRound } from 'lucide-react';
+import { Activity, Database, KeyRound, LogOut, ShieldCheck, UserRound } from 'lucide-react';
 import { useAuth } from '@/lib/AuthContext';
 import { base44 } from '@/api/base44Client';
 import { getAppEnvStyle } from '@/lib/app-env';
 import { ROLE_LABELS } from '@/lib/rbac/default-roles';
 import { canAccessRoute } from '@/lib/rbac/access-control';
+import { BuscaGlobal } from './BuscaGlobal';
 import { ProductSelector } from './ProductSelector';
 import ChangePasswordModal from '@/components/ChangePasswordModal';
 
-export function Header({ onOpenSearch }) {
+export function Header() {
   const { user, logout } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
@@ -52,25 +53,7 @@ export function Header({ onOpenSearch }) {
 
         <ProductSelector />
 
-        {/* Campo de busca expandido (dispara a Command Palette Ctrl+K) */}
-        <button
-          type="button"
-          onClick={onOpenSearch}
-          title="Buscar telas e funcionalidades (Ctrl + K)"
-          className="hidden lg:flex items-center gap-2.5 px-3.5 h-10 w-64 xl:w-80 rounded-xl bg-slate-100/90 hover:bg-slate-200/70 text-slate-500 text-sm transition-colors text-left flex-shrink-0"
-        >
-          <Search className="w-4 h-4 text-slate-500 flex-shrink-0" />
-          <span className="truncate flex-1 font-normal">Buscar pacientes, agendas ou telas...</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenSearch}
-          title="Buscar (Ctrl + K)"
-          className="lg:hidden p-2 rounded-lg text-slate-500 hover:bg-slate-100"
-        >
-          <Search className="w-4 h-4" />
-        </button>
+        <BuscaGlobal />
       </div>
 
       {/* Direita: Atalhos + Bloco do Usuário + Alterar Senha + Sair (igual ao RARUS OS) */}

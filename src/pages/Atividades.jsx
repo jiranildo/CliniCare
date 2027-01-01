@@ -25,11 +25,12 @@ import AtividadeCard from "@/components/atividades/AtividadeCard";
 import { useViewPreference } from "@/hooks/useViewPreference";
 import ViewHeader from "@/components/common/ViewHeader";
 import { paraData } from '@/lib/datas';
+import { useEstadoDaUrl } from '@/lib/use-busca-da-url';
 
 export default function Atividades() {
   const [showModal, setShowModal] = useState(false);
   const [editingAtividade, setEditingAtividade] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useEstadoDaUrl('busca');
   const [filtroStatus, setFiltroStatus] = useState('todos');
   const [viewMode, setViewMode] = useViewPreference('atividades-view-mode', 'cards');
   const queryClient = useQueryClient();

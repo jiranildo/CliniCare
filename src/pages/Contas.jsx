@@ -14,6 +14,7 @@ import { hojeISO, paraData } from '@/lib/datas';
 import { CAMPOS } from '@/lib/modulos/campos';
 import { centavos, gerarParcelas, moeda, recorrentesDoMes, situacaoDoTitulo } from '@/lib/modulos/financas';
 import { useGravar, useLista, usePode } from '@/lib/modulos/use-dados';
+import { useEstadoDaUrl } from '@/lib/use-busca-da-url';
 
 const dia = (d) => paraData(d).toLocaleDateString('pt-BR');
 const SITUACAO = {
@@ -72,7 +73,7 @@ export default function Contas() {
   const [busca, setBusca] = useState('');
   const [editando, setEditando] = useState(null);
   const [baixandoId, setBaixandoId] = useState(null);
-  const [vendoId, setVendoId] = useState(null);
+  const [vendoId, setVendoId] = useEstadoDaUrl('abrir', null);
   const [ocupado, setOcupado] = useState(false);
   const gerencia = pode('financeiro.manage');
   const aprova = pode('financeiro.aprovar');

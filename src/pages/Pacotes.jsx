@@ -15,11 +15,12 @@ import {
 } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useEstadoDaUrl } from '@/lib/use-busca-da-url';
 
 export default function Pacotes() {
   // const [showPacoteModal, setShowPacoteModal] = useState(false);
   // const [editingPacote, setEditingPacote] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useEstadoDaUrl('busca');
   const queryClient = useQueryClient();
 
   const { data: pacotes = [], isLoading: loadingPacotes } = useQuery({

@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { useViewPreference } from "@/hooks/useViewPreference";
 import { base44 } from "@/api/base44Client";
 import { useQuery } from "@tanstack/react-query";
@@ -23,6 +24,12 @@ import { paraData, vencida } from '@/lib/datas';
 
 export default function Financeiro() {
   const [activeTab, setActiveTab] = useViewPreference('financeiro-active-tab', 'gestao-pacientes');
+  // A busca do cabeçalho aponta para a aba.
+  const { search, key } = useLocation();
+  useEffect(() => {
+    const aba = new URLSearchParams(search).get('aba');
+    if (['gestao-pacientes', 'pagamentos', 'notas'].includes(aba)) setActiveTab(aba);
+  }, [search, key]);
 
   const { data: pagamentos = [] } = useQuery({
     queryKey: ['pagamentos'],

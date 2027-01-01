@@ -58,9 +58,10 @@ import {
   getDadosFinanceirosPacienteHelper
 } from "@/utils/financeiroUtils";
 import { hojeISO, vencimentoNesteMes } from '@/lib/datas';
+import { useEstadoDaUrl } from '@/lib/use-busca-da-url';
 
 export default function GestaoFinanceiraPacientes({ pacientes, pagamentos, notasFiscais }) {
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useEstadoDaUrl('busca');
   const [statusFilter, setStatusFilter] = useState('all');
   const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
 

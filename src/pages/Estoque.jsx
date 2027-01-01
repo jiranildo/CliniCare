@@ -7,11 +7,12 @@ import { Input } from "@/components/ui/input";
 import { Package, Plus, Search, AlertTriangle, Filter } from "lucide-react";
 import EstoqueModal from "@/components/estoque/EstoqueModal";
 import EstoqueCard from "@/components/estoque/EstoqueCard";
+import { useEstadoDaUrl } from '@/lib/use-busca-da-url';
 
 export default function Estoque() {
   const [showModal, setShowModal] = useState(false);
   const [editingItem, setEditingItem] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useEstadoDaUrl('busca');
   const [filtroCategoria, setFiltroCategoria] = useState('todas');
   const queryClient = useQueryClient();
 

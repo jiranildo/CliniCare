@@ -20,12 +20,13 @@ import { useToast } from '@/components/ui/use-toast';
 import { PageContainer } from '@/components/common/PageContainer';
 import { PageHeader } from '@/components/common/PageHeader';
 import { EscolhaEspecialidades } from '@/components/especialidades/EscolhaEspecialidades';
+import { useEstadoDaUrl } from '@/lib/use-busca-da-url';
 
 export default function Usuarios() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { user: eu } = useAuth();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoDaUrl('busca');
   const [statusFilter, setStatusFilter] = useState('todos');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);

@@ -10,11 +10,12 @@ import ViewHeader from "@/components/common/ViewHeader";
 import PacienteModal from "@/components/pacientes/PacienteModal";
 import PacienteCard from "@/components/pacientes/PacienteCard";
 import PacienteLista from "@/components/pacientes/PacienteLista";
+import { useEstadoDaUrl } from '@/lib/use-busca-da-url';
 
 export default function Pacientes() {
   const [showModal, setShowModal] = useState(false);
   const [editingPaciente, setEditingPaciente] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useEstadoDaUrl('busca');
   const [visualizacao, setVisualizacao] = useViewPreference('pacientes-view-mode', 'cards'); // 'cards' ou 'lista'
   const queryClient = useQueryClient();
 

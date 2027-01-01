@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { FileCheck2, FileText, Plus, Printer, Upload } from 'lucide-react';
+import { FileCheck2, FileText, PenLine, Pill, Plus, Printer } from 'lucide-react';
 import { Etiqueta, Painel, Tabela } from '@/components/common/Blocos';
 import { CLASSE_CAMPO, FormularioModal } from '@/components/common/FormularioModal';
 import { Modal } from '@/components/common/Modal';
@@ -7,11 +7,14 @@ import { Button } from '@/components/ui/button';
 import { base44 } from '@/api/base44Client';
 import { toast } from '@/components/ui/use-toast';
 import { useAuth } from '@/lib/AuthContext';
+import { AssinarDocumento } from '@/components/prontuarios/AssinarDocumento';
+import { NovaReceita } from '@/components/prontuarios/NovaReceita';
 import { validarAssinado } from '@/lib/arquivos';
 import { hojeISO } from '@/lib/datas';
 import { relatorioDoPeriodo } from '@/lib/modulos/atendimento';
 import { modelosDoUso, modelosPara, preencher, valoresDasVariaveis } from '@/lib/modulos/especialidades';
 import { imprimirDocumento } from '@/lib/modulos/imprimir-documento';
+import { tipoReceita } from '@/lib/modulos/receita';
 import { useGravar, useLista, usePode } from '@/lib/modulos/use-dados';
 import { isAdminRole } from '@/lib/rbac/access-control';
 
@@ -108,7 +111,7 @@ function NovoDocumento({ paciente, evolucao, inicial, aoEmitir, aoFechar }) {
             <span>Mostrar no portal do paciente{!paciente.acesso_plataforma_ativo && <span className="text-slate-500"> (o acesso deste paciente ao portal ainda não foi liberado no cadastro)</span>}</span>
           </label>
           <p className="text-xs text-slate-500">
-            O cabeçalho da empresa, o nome e o CPF do paciente, a data e o seu nome entram sozinhos. Depois de emitido, o documento não muda. Imprima e assine à mão, ou salve em PDF, assine com seu certificado digital e use "Anexar assinado".
+            O cabeçalho da empresa, o nome e o CPF do paciente, a data e o seu nome entram sozinhos. Depois de emitido, o documento não muda. Para assinar, use "Assinar" na lista de documentos.
           </p>
           {aviso && <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{aviso}</p>}
           {!registro && <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Seu cadastro está sem registro profissional: o documento sairá com um espaço para preencher à mão.</p>}
@@ -147,6 +150,14 @@ export default function ProntuarioDocumentosTab({ paciente, evolucao }) {
   };
   const seletor = useRef(null);
   const [assinando, setAssinando] = useState(null);
+  const [receitando, setReceitando] = useState(false);
+  const receita = tipoReceita(tipos);
+  // Emitida a receita, o próximo passo é assinar.
+  const emitirReceita = async (d) => {
+    const nova = await salvar(d);
+    setReceitando(false);
+    setAssinando(nova);
+  };
   const abrirAssinado = (d) => base44.arquivos.abrir(d.assinado_caminho).catch((e) => toast({ variant: 'destructive', title: 'PDF não aberto', description: e.message }));
   const anexar = async (e) => {
     const [file] = e.target.files;
@@ -157,6 +168,7 @@ export default function ProntuarioDocumentosTab({ paciente, evolucao }) {
       validarAssinado(file);
       caminho = await base44.arquivos.enviar({ pacienteId: paciente.id, tipo: 'prontuario', file });
       await salvar({ assinado_caminho: caminho }, assinando.id);
+      setAssinando(null);
       toast({ title: 'Via assinada anexada' });
     } catch (erro) {
       if (caminho) await base44.arquivos.remover(caminho).catch(() => {});
@@ -170,6 +182,7 @@ export default function ProntuarioDocumentosTab({ paciente, evolucao }) {
       <Painel titulo="Documentos emitidos" acoes={podeEmitir && (
         <>
           <Button size="sm" variant="outline" onClick={() => setPeriodo(true)}><FileText /> Relatório do período</Button>
+          {receita && <Button size="sm" variant="outline" onClick={() => setReceitando(true)}><Pill /> Nova receita</Button>}
           <Button size="sm" onClick={() => setNovo({})}><Plus /> Novo documento</Button>
         </>
       )}>
@@ -185,13 +198,15 @@ export default function ProntuarioDocumentosTab({ paciente, evolucao }) {
             {d.assinado_caminho
               ? <Button size="sm" variant="outline" onClick={() => abrirAssinado(d)}><FileCheck2 /> Ver assinado</Button>
               : <Button size="sm" variant="outline" onClick={() => imprimirDocumento(d)}><Printer /> Imprimir</Button>}
-            {podeCancelar(d) && !d.assinado_caminho && <Button size="sm" variant="outline" onClick={() => { setAssinando(d); seletor.current.click(); }}><Upload /> Anexar assinado</Button>}
+            {podeCancelar(d) && !d.assinado_caminho && <Button size="sm" variant="outline" onClick={() => setAssinando(d)}><PenLine /> Assinar</Button>}
             {podeCancelar(d) && <Button size="sm" variant="outline" onClick={() => liberar(d)}>{d.liberado_em ? 'Tirar do portal' : 'Pôr no portal'}</Button>}
             {podeCancelar(d) && <Button size="sm" variant="outline" onClick={() => setCancelando(d)}>Cancelar</Button>}
           </>
         )} />
       </Painel>
       <input ref={seletor} type="file" accept="application/pdf" className="hidden" aria-label="PDF assinado" onChange={anexar} />
+      {receitando && <NovaReceita paciente={paciente} tipo={receita} evolucao={evolucao} aoEmitir={emitirReceita} aoFechar={() => setReceitando(false)} />}
+      {assinando && <AssinarDocumento documento={assinando} aoAnexar={() => seletor.current.click()} aoFechar={() => setAssinando(null)} />}
       {periodo && <FormularioModal titulo="Relatório do período" campos={PERIODO} registro={{ de: hojeISO().slice(0, 8) + '01' }} textoSalvar="Montar relatório"
         aoSalvar={montarRelatorio} aoFechar={() => setPeriodo(false)}>
         <p className="text-sm text-slate-600">Reúne os atendimentos registrados. Você revisa e completa o texto antes de emitir.</p>

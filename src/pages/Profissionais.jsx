@@ -37,12 +37,13 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { isAdminRole, normalizeRoleCode } from "@/lib/rbac/access-control";
 import ProfissionalModal from "@/components/profissionais/ProfissionalModal";
 import ProfissionalCard from "@/components/profissionais/ProfissionalCard";
+import { useEstadoDaUrl } from '@/lib/use-busca-da-url';
 
 export default function Profissionais() {
   const [showModal, setShowModal] = useState(false);
   const [editingProfissional, setEditingProfissional] = useState(null);
   const [deletingProfissional, setDeletingProfissional] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useEstadoDaUrl('busca');
   const [viewMode, setViewMode] = useViewPreference('profissionais-view-mode', 'cards');
   const [currentUser, setCurrentUser] = useState(null);
   const queryClient = useQueryClient();

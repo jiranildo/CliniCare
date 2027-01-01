@@ -37,11 +37,12 @@ import ContratoModeloModal from "@/components/contratos/ContratoModeloModal";
 import ContratoModeloCard from "@/components/contratos/ContratoModeloCard";
 import { useViewPreference } from "@/hooks/useViewPreference";
 import ViewHeader from "@/components/common/ViewHeader";
+import { useEstadoDaUrl } from '@/lib/use-busca-da-url';
 
 export default function ContratoModelos() {
   const [showModal, setShowModal] = useState(false);
   const [editingModelo, setEditingModelo] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useEstadoDaUrl('busca');
   const [viewMode, setViewMode] = useViewPreference('contrato-modelos-view-mode', 'cards');
   const queryClient = useQueryClient();
 
