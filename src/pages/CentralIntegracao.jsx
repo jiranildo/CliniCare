@@ -53,6 +53,9 @@ export default function CentralIntegracao() {
           <CartaoServico {...de('ia')} titulo="Inteligência artificial (LLM)"
             descricao="Escreve os rascunhos de relatórios e o resumo do atendimento. Nome, CPF, telefone, e-mail e endereço do paciente são ocultados antes do envio."
             aceite="O texto do prontuário, sem os dados de identificação que o sistema reconhece, será enviado ao provedor escolhido. Confirme que a empresa tem contrato com ele, que os termos permitem dados de saúde e que o uso está de acordo com a LGPD." />
+          <CartaoServico {...de('transcricao')} titulo="Transcrição da sessão"
+            descricao="Transforma em texto a sessão gravada no atendimento, com a autorização do paciente registrada. Depois, a inteligência artificial ao lado escreve o rascunho da evolução para o profissional revisar."
+            aceite="O áudio da conversa será enviado ao provedor escolhido. Nele, os nomes e os dados ditos em voz alta não podem ser ocultados. Confirme que a empresa tem contrato com o provedor, que os termos permitem dados de saúde e que o uso está de acordo com a LGPD. O CliniCare não guarda o áudio." />
           <CartaoServico {...de('whatsapp')} titulo="WhatsApp"
             descricao="Envia o lembrete da consulta pelo número da sua empresa, com um clique na Fila de Atendimento ou sozinho."
             aceite="O primeiro nome, o telefone, a data e a hora da consulta serão enviados ao provedor. Confirme que os pacientes autorizaram receber mensagens. Quem não quiser é marcado no cadastro do paciente.">

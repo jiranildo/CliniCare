@@ -2,9 +2,12 @@
 import { abrir, guardar } from '../_shared/cofre.ts';
 import { atender, conectar, ErroProvedor, Falha, pedir } from '../_shared/http.ts';
 import { listarModelos } from '../_shared/ia.ts';
+import { modelosDeTranscricao } from '../_shared/transcricao.ts';
 import { testarWhatsApp } from '../_shared/whatsapp.ts';
 
-const SERVICOS = ['ia', 'whatsapp', 'assinatura'];
+const SERVICOS = ['ia', 'transcricao', 'whatsapp', 'assinatura'];
+/** Serviços em que se escolhe o modelo. Listar não gasta, por isso também serve de teste. */
+const COM_MODELOS = { ia: listarModelos, transcricao: modelosDeTranscricao };
 const chaveValida = (v) => typeof v === 'string' && /^[\x21-\x7e]{8,4000}$/.test(v);
 
 /** Consultas simples, que não criam documento. */
@@ -38,7 +41,7 @@ export const tratar = (req, { env, buscar = fetch }) => atender(req, 'integracoe
     await interno(`integracao_segredos?config_id=eq.${config.id}`, { method: 'DELETE', prefer: 'return=minimal' });
     return { ok: true };
   }
-  if (!['testar', 'modelos'].includes(acao) || (acao === 'modelos' && servico !== 'ia')) throw new Falha(400, 'Pedido inválido.');
+  if (!['testar', 'modelos'].includes(acao) || (acao === 'modelos' && !COM_MODELOS[servico])) throw new Falha(400, 'Pedido inválido.');
 
   const [segredo] = await interno(`integracao_segredos?select=cifrado&config_id=eq.${config.id}`);
   const segredos = await abrir(env, config.clinica_id, servico, segredo?.cifrado);
@@ -46,8 +49,8 @@ export const tratar = (req, { env, buscar = fetch }) => atender(req, 'integracoe
   try {
     let mensagem;
     let modelos;
-    if (servico === 'ia') {
-      modelos = await listarModelos({ provedor, chave: segredos.chave, urlBase: opcoes.url_base, buscar });
+    if (COM_MODELOS[servico]) {
+      modelos = await COM_MODELOS[servico]({ provedor, chave: segredos.chave, urlBase: opcoes.url_base, buscar });
       mensagem = `Chave aceita. ${modelos.length} modelos disponíveis.`;
       if (opcoes.modelo && !modelos.includes(opcoes.modelo)) mensagem += ` O modelo ${opcoes.modelo} não está na lista: confira o nome.`;
     } else if (servico === 'whatsapp') {

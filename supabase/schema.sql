@@ -1422,12 +1422,12 @@ create index if not exists idx_agendamentos_profissional_dia on public.agendamen
 -- Central de Integração: um provedor por serviço em cada empresa. A chave não fica aqui: ver integracao_segredos.
 create table if not exists public.integracao_configs (
   id uuid primary key default gen_random_uuid(),
-  servico text not null check (servico in ('ia', 'whatsapp', 'assinatura')),
+  servico text not null, -- ver integracao_configs_servico_check
   provedor text not null check (provedor ~ '^[a-z0-9_]{2,30}$'),
   opcoes jsonb not null default '{}' check (jsonb_typeof(opcoes) = 'object'),
   ativo boolean not null default false,
   aceite boolean not null default false,
-  limite_mes bigint check (limite_mes > 0), -- IA: tokens; WhatsApp: mensagens. Vazio: sem limite.
+  limite_mes bigint check (limite_mes > 0), -- IA: tokens; transcrição: minutos; WhatsApp: mensagens. Vazio: sem limite.
   limite_usuario_mes bigint check (limite_usuario_mes > 0),
   limite_resposta int not null default 16000 check (limite_resposta between 1000 and 32000),
   -- Daqui para baixo quem preenche é o servidor (ver guard_integracao_configs).
@@ -1441,6 +1441,8 @@ create table if not exists public.integracao_configs (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table public.integracao_configs drop constraint if exists integracao_configs_servico_check;
+alter table public.integracao_configs add constraint integracao_configs_servico_check check (servico in ('ia', 'transcricao', 'whatsapp', 'assinatura'));
 -- Chave do provedor, cifrada. Sem política de acesso: só as Edge Functions leem (service role).
 create table if not exists public.integracao_segredos (
   id uuid primary key default gen_random_uuid(),
@@ -1473,6 +1475,38 @@ create table if not exists public.whatsapp_envios (
   usuario_nome text,
   mensagem_id text,
   erro text,
+  created_at timestamptz not null default now()
+);
+-- Gravação da sessão: quem autorizou e a transcrição, que só existe enquanto o atendimento é rascunho.
+-- O áudio nunca é guardado. A linha fica como prova da autorização.
+create table if not exists public.sessao_gravacoes (
+  id uuid primary key default gen_random_uuid(),
+  evolucao_id uuid not null references public.evolucoes(id) on delete cascade,
+  paciente_id uuid not null references public.pacientes(id) on delete cascade,
+  profissional_id uuid references public.users(id) on delete set null,
+  profissional_nome text,
+  autorizado_por text not null check (autorizado_por in ('paciente', 'responsavel')),
+  autorizado_nome text not null check (length(trim(autorizado_nome)) > 2),
+  autorizado_forma text not null check (autorizado_forma in ('verbal', 'escrita')),
+  autorizado_em timestamptz not null default now(),
+  retirada_em timestamptz, -- o paciente voltou atrás
+  transcricao text check (length(transcricao) <= 400000),
+  rascunho_em timestamptz, -- o texto escrito pela IA entrou no atendimento
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_sessao_gravacoes_evolucao on public.sessao_gravacoes (evolucao_id);
+-- Aviso, no prontuário, de que houve gravação e IA. Quem escreve é o banco (ver guard_evolucoes).
+alter table public.evolucoes add column if not exists apoio_ia text;
+-- Segundos de cada trecho enviado para transcrever. Nunca guarda o áudio nem o texto.
+create table if not exists public.transcricao_uso (
+  id uuid primary key default gen_random_uuid(),
+  gravacao_id uuid references public.sessao_gravacoes(id) on delete set null,
+  usuario_id uuid,
+  usuario_nome text,
+  provedor text not null,
+  modelo text not null,
+  situacao text not null default 'reservado' check (situacao in ('reservado', 'concluido', 'erro')),
+  segundos int not null check (segundos > 0),
   created_at timestamptz not null default now()
 );
 -- Um lembrete por horário marcado: remarcar permite outro.
@@ -2461,6 +2495,8 @@ $$ language plpgsql security definer set search_path = '';
 -- Sem security definer de propósito: current_user mostra se a gravação veio direto da API ou de concluir_atendimento.
 create or replace function public.guard_evolucoes()
 returns trigger as $$
+declare
+  g public.sessao_gravacoes;
 begin
   if current_user in ('authenticated', 'anon') then
     if tg_op <> 'INSERT' and old.concluido_em is not null then
@@ -2468,6 +2504,17 @@ begin
     end if;
     if tg_op <> 'DELETE' then
       new.concluido_em := null;
+      new.apoio_ia := case when tg_op = 'UPDATE' then old.apoio_ia end;
+    end if;
+  elsif tg_op = 'UPDATE' and old.concluido_em is null and new.concluido_em is not null then
+    select * into g from public.sessao_gravacoes
+      where evolucao_id = new.id and (rascunho_em is not null or coalesce(transcricao, '') <> '') order by autorizado_em desc limit 1;
+    if g.id is not null then
+      new.apoio_ia := format('Sessão gravada com autorização %s de %s%s em %s e transcrita por inteligência artificial. O áudio não foi guardado.',
+        case g.autorizado_forma when 'verbal' then 'verbal' else 'por escrito' end, g.autorizado_nome, case g.autorizado_por when 'responsavel' then ' (responsável legal)' else '' end,
+        to_char(g.autorizado_em at time zone 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI'))
+        || case when g.rascunho_em is null then '' else format(' O rascunho do texto foi escrito por inteligência artificial e revisado por %s.', coalesce(new.profissional_nome, g.profissional_nome)) end;
+      update public.sessao_gravacoes set transcricao = null where evolucao_id = new.id;
     end if;
   end if;
   if tg_op = 'DELETE' then
@@ -2479,6 +2526,74 @@ $$ language plpgsql set search_path = '';
 drop trigger if exists guard_evolucoes on public.evolucoes;
 create trigger guard_evolucoes before insert or update or delete on public.evolucoes
   for each row execute function public.guard_evolucoes();
+
+-- A autorização é carimbada pelo banco e não muda depois. Também sem security definer: vale a RLS de quem grava.
+create or replace function public.guard_sessao_gravacoes()
+returns trigger as $$
+declare
+  e public.evolucoes;
+  p public.pacientes;
+begin
+  if current_user not in ('authenticated', 'anon') then
+    return new;
+  end if;
+  select * into e from public.evolucoes where id = new.evolucao_id;
+  if e.id is null or e.profissional_id is distinct from auth.uid() then
+    raise exception 'Só quem atende grava a sessão.' using errcode = '42501';
+  end if;
+  if tg_op = 'INSERT' then
+    if e.concluido_em is not null then
+      raise exception 'Este atendimento já foi concluído.' using errcode = '23514';
+    end if;
+    select * into p from public.pacientes where id = e.paciente_id;
+    select u.id, u.full_name into new.profissional_id, new.profissional_nome from public.users u where u.id = auth.uid() and u.clinica_id = e.clinica_id;
+    if new.profissional_id is null then
+      raise exception 'No acesso de suporte não é possível gravar sessões.' using errcode = '42501';
+    end if;
+    if new.autorizado_por = 'paciente' then
+      if p.data_nascimento > public.hoje() - interval '18 years' then
+        raise exception 'O paciente é menor de idade: quem autoriza é o responsável legal.' using errcode = '23514';
+      end if;
+      new.autorizado_nome := p.nome_completo;
+    end if;
+    new.paciente_id := e.paciente_id;
+    new.autorizado_em := now();
+    new.created_at := now();
+    new.retirada_em := null; new.transcricao := null; new.rascunho_em := null;
+    return new;
+  end if;
+  if old.retirada_em is not null or e.concluido_em is not null then
+    raise exception 'Esta gravação já foi encerrada.' using errcode = '23514';
+  end if;
+  new := jsonb_populate_record(old, jsonb_build_object('transcricao', new.transcricao,
+    'retirada_em', case when new.retirada_em is not null then now() end,
+    'rascunho_em', case when new.rascunho_em is not null then coalesce(old.rascunho_em, now()) else old.rascunho_em end));
+  if new.retirada_em is not null then
+    new.transcricao := null;
+  end if;
+  return new;
+end;
+$$ language plpgsql set search_path = '';
+drop trigger if exists guard_sessao_gravacoes on public.sessao_gravacoes;
+create trigger guard_sessao_gravacoes before insert or update on public.sessao_gravacoes
+  for each row execute function public.guard_sessao_gravacoes();
+
+create or replace function public.log_sessao_gravacoes()
+returns trigger as $$
+begin
+  if tg_op = 'INSERT' or (new.retirada_em is not null and old.retirada_em is null) then
+    insert into public.audit_logs (clinica_id, action, entity, entity_id, details)
+      values (new.clinica_id, 'GRAVACAO', 'Paciente', new.paciente_id::text, case when tg_op = 'INSERT'
+        then format('Autorização %s para gravar a sessão, dada %s.', case new.autorizado_forma when 'verbal' then 'verbal' else 'por escrito' end,
+          case new.autorizado_por when 'responsavel' then 'pelo responsável legal' else 'pelo paciente' end)
+        else 'Autorização para gravar a sessão retirada. A transcrição foi apagada.' end);
+  end if;
+  return null;
+end;
+$$ language plpgsql security definer set search_path = '';
+drop trigger if exists log_sessao_gravacoes on public.sessao_gravacoes;
+create trigger log_sessao_gravacoes after insert or update on public.sessao_gravacoes
+  for each row execute function public.log_sessao_gravacoes();
 
 create or replace function public.stamp_complemento()
 returns trigger as $$
@@ -2863,10 +2978,11 @@ end $$;
 
 -- -----------------------------------------------------------------------------
 -- Central de Integração: IA, WhatsApp e assinatura, com limites por empresa
--- As funções ia_*, whatsapp_* são só das Edge Functions (service role): devolvem a chave cifrada.
+-- As funções ia_*, transcricao_*, whatsapp_* são só das Edge Functions (service role): devolvem a chave cifrada.
 -- -----------------------------------------------------------------------------
 create unique index if not exists integracao_configs_um_por_servico on public.integracao_configs (clinica_id, servico);
 create index if not exists idx_ia_uso_mes on public.ia_uso (clinica_id, created_at);
+create index if not exists idx_transcricao_uso_mes on public.transcricao_uso (clinica_id, created_at);
 create index if not exists idx_whatsapp_envios_mes on public.whatsapp_envios (clinica_id, created_at);
 
 create or replace function public.inicio_do_mes()
@@ -2921,8 +3037,8 @@ begin
     if not new.aceite then
       raise exception 'Confirme o uso dos dados dos pacientes pelo provedor antes de ativar.' using errcode = '23514';
     end if;
-    if new.servico = 'ia' and coalesce(trim(new.opcoes ->> 'modelo'), '') = '' then
-      raise exception 'Escolha o modelo de IA antes de ativar.' using errcode = '23514';
+    if new.servico in ('ia', 'transcricao') and coalesce(trim(new.opcoes ->> 'modelo'), '') = '' then
+      raise exception 'Escolha o modelo antes de ativar.' using errcode = '23514';
     end if;
   end if;
   if new.servico = 'ia' and least(new.limite_mes, new.limite_usuario_mes) <= new.limite_resposta then
@@ -2977,6 +3093,10 @@ returns jsonb as $$
   select jsonb_build_object(
     'ia', (select coalesce(sum(tokens_total), 0) from public.ia_uso where created_at >= public.inicio_do_mes()),
     'pedidos', (select count(*) from public.ia_uso where created_at >= public.inicio_do_mes()),
+    'transcricao', (select coalesce(sum(segundos), 0) from public.transcricao_uso where situacao <> 'erro' and created_at >= public.inicio_do_mes()),
+    'transcricao_usuarios', (select coalesce(jsonb_agg(x order by x.segundos desc), '[]') from (
+      select coalesce(usuario_id::text, usuario_nome) id, max(usuario_nome) nome, count(distinct gravacao_id) sessoes, sum(segundos) segundos
+      from public.transcricao_uso where situacao <> 'erro' and created_at >= public.inicio_do_mes() group by 1) x),
     'whatsapp', (select count(*) from public.whatsapp_envios where situacao <> 'erro' and created_at >= public.inicio_do_mes()),
     'whatsapp_erros', (select count(*) from public.whatsapp_envios where situacao = 'erro' and created_at >= public.inicio_do_mes()),
     'usuarios', (select coalesce(jsonb_agg(x order by x.tokens desc), '[]') from (
@@ -3032,6 +3152,52 @@ returns void as $$
   update public.ia_uso set situacao = case when p_ok then 'concluido' else 'erro' end,
     tokens_entrada = greatest(coalesce(p_entrada, 0), 0), tokens_saida = greatest(coalesce(p_saida, 0), 0)
   where id = p_uso and situacao = 'reservado';
+$$ language sql security definer set search_path = '';
+
+-- Confere a autorização e separa o tempo antes de enviar o trecho. Sem autorização registrada, nada é transcrito.
+create or replace function public.transcricao_reservar(p_clinica uuid, p_usuario uuid, p_gravacao uuid, p_segundos int)
+returns jsonb as $$
+declare
+  c public.integracao_configs;
+  g public.sessao_gravacoes;
+  pedido int := greatest(coalesce(p_segundos, 0), 1);
+  usado bigint;
+  novo uuid;
+begin
+  select * into c from public.integracao_configs where clinica_id = p_clinica and servico = 'transcricao' for update;
+  if c.id is null or not c.ativo then
+    raise exception 'A transcrição não está ativa nesta empresa. O administrador ativa na Central de Integração.' using errcode = 'P0001', hint = 'desligada';
+  end if;
+  select * into g from public.sessao_gravacoes where id = p_gravacao and clinica_id = p_clinica and profissional_id = p_usuario;
+  if g.id is null or g.retirada_em is not null or g.autorizado_em < now() - interval '12 hours'
+     or exists (select 1 from public.evolucoes where id = g.evolucao_id and concluido_em is not null) then
+    raise exception 'Não há autorização em vigor para gravar esta sessão.' using errcode = 'P0001';
+  end if;
+  if c.limite_mes is not null then
+    select coalesce(sum(segundos), 0) into usado from public.transcricao_uso
+      where clinica_id = p_clinica and situacao <> 'erro' and created_at >= public.inicio_do_mes();
+    if usado + pedido > c.limite_mes * 60 then
+      raise exception 'O limite mensal de transcrição da empresa foi atingido.' using errcode = 'P0001', hint = 'limite';
+    end if;
+  end if;
+  if c.limite_usuario_mes is not null then
+    select coalesce(sum(segundos), 0) into usado from public.transcricao_uso
+      where clinica_id = p_clinica and usuario_id = p_usuario and situacao <> 'erro' and created_at >= public.inicio_do_mes();
+    if usado + pedido > c.limite_usuario_mes * 60 then
+      raise exception 'O seu limite mensal de transcrição foi atingido.' using errcode = 'P0001', hint = 'limite';
+    end if;
+  end if;
+  insert into public.transcricao_uso (clinica_id, gravacao_id, usuario_id, usuario_nome, provedor, modelo, segundos)
+    values (p_clinica, g.id, p_usuario, (select full_name from public.users where id = p_usuario), c.provedor, c.opcoes ->> 'modelo', pedido) returning id into novo;
+  return jsonb_build_object('id', novo, 'provedor', c.provedor, 'opcoes', c.opcoes, 'paciente_id', g.paciente_id,
+    'primeiro', (select count(*) = 1 from public.transcricao_uso where gravacao_id = g.id),
+    'cifrado', (select cifrado from public.integracao_segredos where config_id = c.id));
+end;
+$$ language plpgsql security definer set search_path = '';
+
+create or replace function public.transcricao_concluir(p_uso uuid, p_ok boolean)
+returns void as $$
+  update public.transcricao_uso set situacao = case when p_ok then 'concluido' else 'erro' end where id = p_uso and situacao = 'reservado';
 $$ language sql security definer set search_path = '';
 
 -- Confere a consulta, o paciente e o limite, e registra antes de enviar: o mesmo lembrete não sai duas vezes.
@@ -3115,6 +3281,8 @@ $$ language sql security definer stable set search_path = '';
 
 revoke execute on function public.ia_reservar(uuid, uuid, int) from public, anon, authenticated;
 revoke execute on function public.ia_concluir(uuid, boolean, int, int) from public, anon, authenticated;
+revoke execute on function public.transcricao_reservar(uuid, uuid, uuid, int) from public, anon, authenticated;
+revoke execute on function public.transcricao_concluir(uuid, boolean) from public, anon, authenticated;
 revoke execute on function public.whatsapp_reservar(uuid, uuid, uuid) from public, anon, authenticated;
 revoke execute on function public.whatsapp_concluir(uuid, boolean, text, text) from public, anon, authenticated;
 revoke execute on function public.whatsapp_pendentes() from public, anon, authenticated;
@@ -3348,6 +3516,23 @@ create policy "evolucoes_write" on public.evolucoes for all to authenticated
   with check ((select public.current_user_has_any('prontuarios.manage'))
     and ((select public.current_user_has_any('pacientes.view_all'))
       or paciente_id in (select public.current_user_pacientes_acesso())));
+
+-- A transcrição é só de quem gravou, nem o administrador lê. Sem política de exclusão: a autorização é prova.
+alter table public.sessao_gravacoes enable row level security;
+drop policy if exists "sessao_gravacoes_select" on public.sessao_gravacoes;
+create policy "sessao_gravacoes_select" on public.sessao_gravacoes for select to authenticated
+  using (profissional_id = (select auth.uid()) and (select public.current_user_has_any('prontuarios.manage'))
+    and ((select public.current_user_has_any('pacientes.view_all')) or paciente_id in (select public.current_user_pacientes_acesso())));
+drop policy if exists "sessao_gravacoes_insert" on public.sessao_gravacoes;
+create policy "sessao_gravacoes_insert" on public.sessao_gravacoes for insert to authenticated
+  with check (profissional_id = (select auth.uid()) and (select public.current_user_has_any('prontuarios.manage'))
+    and (select public.current_user_has_any('relatorios.ai.generate'))
+    and ((select public.current_user_has_any('pacientes.view_all')) or paciente_id in (select public.current_user_pacientes_acesso())));
+drop policy if exists "sessao_gravacoes_update" on public.sessao_gravacoes;
+create policy "sessao_gravacoes_update" on public.sessao_gravacoes for update to authenticated
+  using (profissional_id = (select auth.uid()) and (select public.current_user_has_any('prontuarios.manage'))
+    and ((select public.current_user_has_any('pacientes.view_all')) or paciente_id in (select public.current_user_pacientes_acesso())))
+  with check (profissional_id = (select auth.uid()));
 
 drop policy if exists "paciente_arquivos_select" on public.paciente_arquivos;
 create policy "paciente_arquivos_select" on public.paciente_arquivos for select to authenticated
@@ -3704,6 +3889,10 @@ end $$;
 alter table public.ia_uso enable row level security;
 drop policy if exists "ia_uso_select" on public.ia_uso;
 create policy "ia_uso_select" on public.ia_uso for select to authenticated
+  using ((select public.current_user_has_any('integracoes.manage')));
+alter table public.transcricao_uso enable row level security;
+drop policy if exists "transcricao_uso_select" on public.transcricao_uso;
+create policy "transcricao_uso_select" on public.transcricao_uso for select to authenticated
   using ((select public.current_user_has_any('integracoes.manage')));
 alter table public.whatsapp_envios enable row level security;
 drop policy if exists "whatsapp_envios_select" on public.whatsapp_envios;

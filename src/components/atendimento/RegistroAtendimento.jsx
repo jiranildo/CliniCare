@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Mic, MicOff, Save, Sparkles } from 'lucide-react';
 import { base44 } from '@/api/base44Client';
 import { ConcluirModal } from '@/components/atendimento/ConcluirModal';
+import { GravacaoSessao } from '@/components/atendimento/GravacaoSessao';
 import { useDitado } from '@/components/atendimento/useDitado';
 import { Abas, Painel } from '@/components/common/Blocos';
 import { CLASSE_CAMPO } from '@/components/common/FormularioModal';
@@ -72,6 +73,7 @@ export function RegistroAtendimento({ paciente, agendamento, evolucao, evolucoes
   const [salvo, setSalvo] = useState({ salvando: false, em: null, erro: '' });
   const [gerando, setGerando] = useState(false);
   const [concluindo, setConcluindo] = useState(false);
+  const [gravandoSessao, setGravandoSessao] = useState(false);
 
   const atual = useRef(formData);
   atual.current = formData;
@@ -173,6 +175,10 @@ export function RegistroAtendimento({ paciente, agendamento, evolucao, evolucoes
     <div className="space-y-4">
       <Abas abas={abas} ativa={aba} mudar={abrir} />
       <div className={aba === 'registro' ? 'space-y-4' : 'hidden'}>
+        {pode('relatorios.ai.generate') && (
+          <GravacaoSessao paciente={paciente} evolucaoId={id} prepararRegistro={() => salvar(true)} registro={formData} especialidade={user?.especialidade}
+            aoOcupar={setGravandoSessao} aoUsar={setFormData} />
+        )}
         <Painel>
           <div className="p-5 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -223,7 +229,7 @@ export function RegistroAtendimento({ paciente, agendamento, evolucao, evolucoes
         <p role="status" className={`text-xs sm:text-sm ${salvo.erro ? 'text-rose-700' : 'text-slate-500'}`}>{situacao}</p>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" disabled={salvo.salvando} onClick={() => salvar(true).catch(() => {})}><Save /> {formData.status === RASCUNHO ? 'Salvar rascunho' : 'Salvar'}</Button>
-          <Button type="button" disabled={!formData.evolucao?.trim()} title={formData.evolucao?.trim() ? undefined : 'Descreva o atendimento antes'} onClick={() => setConcluindo(true)}><CheckCircle2 /> Concluir</Button>
+          <Button type="button" disabled={gravandoSessao || !formData.evolucao?.trim()} title={gravandoSessao ? 'Pare a gravação e espere a transcrição terminar' : formData.evolucao?.trim() ? undefined : 'Descreva o atendimento antes'} onClick={() => setConcluindo(true)}><CheckCircle2 /> Concluir</Button>
         </div>
       </div>
       {concluindo && <ConcluirModal paciente={paciente} agendamento={agendamento} profissional={user?.id} podeAgendar={pode('agenda.manage', 'agendamentos.manage')}

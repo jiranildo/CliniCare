@@ -5,7 +5,7 @@ import { Etiqueta, Painel } from '@/components/common/Blocos';
 import { FormularioModal } from '@/components/common/FormularioModal';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/use-toast';
-import { camposDoServico, paraConfig, paraFormulario, provedorDe, situacaoDe } from '@/lib/modulos/integracoes';
+import { camposDoServico, paraConfig, paraFormulario, provedorDe, situacaoDe, TEM_MODELO } from '@/lib/modulos/integracoes';
 
 const quando = (d) => new Date(d).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 const Linha = ({ rotulo, children }) => (
@@ -22,6 +22,7 @@ export function CartaoServico({ servico, titulo, descricao, aceite, config, grav
   const [ocupado, setOcupado] = useState(false);
   const p = provedorDe(servico, config?.provedor);
   const situacao = situacaoDe(servico, config);
+  const temModelo = TEM_MODELO.includes(servico);
 
   const executar = async (acao) => {
     setOcupado(true);
@@ -39,7 +40,7 @@ export function CartaoServico({ servico, titulo, descricao, aceite, config, grav
     toast({ variant: r.ok ? undefined : 'destructive', title: r.ok ? 'Conexão testada' : 'Falha no teste', description: r.mensagem });
   });
   const buscarModelos = () => executar(async () => {
-    const r = await base44.integracoes.modelos();
+    const r = await base44.integracoes.modelos(servico);
     if (!r.ok) throw new Error(r.mensagem);
     setModelos(r.modelos.map((m) => ({ valor: m, rotulo: m })));
     setAberto('modelo');
@@ -56,7 +57,7 @@ export function CartaoServico({ servico, titulo, descricao, aceite, config, grav
         {config && (
           <dl className="space-y-1.5">
             <Linha rotulo="Provedor">{p.nome}</Linha>
-            {servico === 'ia' && <Linha rotulo="Modelo">{config.opcoes?.modelo || '-'}</Linha>}
+            {temModelo && <Linha rotulo="Modelo">{config.opcoes?.modelo || '-'}</Linha>}
             <Linha rotulo="Chave">{config.chave_final ? `termina em ${config.chave_final}, de ${quando(config.chave_em)}` : 'não cadastrada'}</Linha>
             {config.testado_em && <Linha rotulo="Último teste">{quando(config.testado_em)}</Linha>}
             {config.aceite_em && <Linha rotulo="Uso dos dados confirmado por">{config.aceite_por}, em {quando(config.aceite_em)}</Linha>}
@@ -71,7 +72,7 @@ export function CartaoServico({ servico, titulo, descricao, aceite, config, grav
           <Button size="sm" variant={config ? 'outline' : 'default'} disabled={ocupado} onClick={() => setAberto('config')}><Settings2 /> {config ? 'Alterar' : 'Configurar'}</Button>
           {config && <Button size="sm" variant="outline" disabled={ocupado} onClick={() => setAberto('chave')}><KeyRound /> {config.chave_final ? 'Trocar chave' : 'Guardar chave'}</Button>}
           {config?.chave_final && !p.semTeste && <Button size="sm" variant="outline" disabled={ocupado} onClick={testar}><PlugZap /> Testar conexão</Button>}
-          {config?.chave_final && servico === 'ia' && <Button size="sm" variant="outline" disabled={ocupado} onClick={buscarModelos}><Sparkles /> Escolher modelo</Button>}
+          {config?.chave_final && temModelo && <Button size="sm" variant="outline" disabled={ocupado} onClick={buscarModelos}><Sparkles /> Escolher modelo</Button>}
           {config?.chave_final && <Button size="sm" variant="outline" disabled={ocupado} onClick={removerChave}>Remover chave</Button>}
           {config && servico !== 'assinatura' && (config.ativo
             ? <Button size="sm" variant="outline" disabled={ocupado} onClick={desligar}><Power /> Desativar</Button>
@@ -87,7 +88,7 @@ export function CartaoServico({ servico, titulo, descricao, aceite, config, grav
         <p className="text-sm text-slate-600">Onde encontrar: {p.onde}. A chave é cifrada no servidor e não aparece de novo, nem para você. A tela mostra só os 4 últimos caracteres.</p>
       </FormularioModal>}
       {aberto === 'modelo' && <FormularioModal titulo="Escolher modelo" registro={{ modelo: modelos.some((m) => m.valor === config.opcoes?.modelo) ? config.opcoes.modelo : '' }}
-        campos={[{ nome: 'modelo', rotulo: 'Modelo', opcoes: modelos, obrigatorio: true, largo: true, dica: 'Lista informada agora pelo provedor. Escolha um modelo de texto; o preço está no site dele.' }]}
+        campos={[{ nome: 'modelo', rotulo: 'Modelo', opcoes: modelos, obrigatorio: true, largo: true, dica: `Lista informada agora pelo provedor. Escolha um modelo de ${servico === 'ia' ? 'texto' : 'transcrição'}; o preço está no site dele.` }]}
         aoSalvar={(d) => gravar.salvar({ opcoes: { ...config.opcoes, modelo: d.modelo } }, config.id)} aoFechar={() => setAberto(null)} />}
       {aberto === 'ativar' && <FormularioModal titulo={`Ativar ${titulo}`} registro={{}} textoSalvar="Ativar"
         campos={[{ nome: 'aceite', rotulo: 'Confirmo em nome da empresa', tipo: 'sim-nao', padrao: false, largo: true, dica: 'Seu nome e a data ficam registrados.' }]}

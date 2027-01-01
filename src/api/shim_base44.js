@@ -1114,15 +1114,42 @@ export const base44 = {
 
   /** Central de Integração: a chave do provedor só vai do navegador para o servidor, nunca volta. */
   integracoes: {
-    /** Serviços ligados na empresa: 'ia', 'whatsapp'. */
+    /** Serviços ligados na empresa: 'ia', 'transcricao', 'whatsapp'. */
     ativas: async () => (shouldUseLocal() ? [] : chamar('integracoes_ativas')),
     consumo: async () => (shouldUseLocal() ? {} : chamar('integracoes_consumo')),
     salvarChave: (servico, { chave, chave2 }) => chamarServidor('integracoes', { acao: 'salvar_chave', servico, chave, chave2 }),
     removerChave: (servico) => chamarServidor('integracoes', { acao: 'remover_chave', servico }),
     /** { ok, mensagem } */
     testar: (servico) => chamarServidor('integracoes', { acao: 'testar', servico }),
-    modelos: () => chamarServidor('integracoes', { acao: 'modelos', servico: 'ia' }),
+    modelos: (servico) => chamarServidor('integracoes', { acao: 'modelos', servico }),
     enviarLembrete: (agendamento_id) => chamarServidor('whatsapp', { acao: 'lembrete', agendamento_id }),
+  },
+
+  /** Gravação da sessão. Fora das entidades comuns de propósito: a transcrição não pode ir para a auditoria. */
+  gravacao: {
+    /** A autorização em vigor do atendimento, com a transcrição. Só quem gravou recebe. */
+    daEvolucao: async (evolucao) => {
+      const { data, error } = await supabase.from('sessao_gravacoes').select('*').eq('evolucao_id', evolucao).is('retirada_em', null).order('autorizado_em', { ascending: false }).limit(1);
+      if (error) throw error;
+      return data[0] || null;
+    },
+    autorizar: async (dados) => {
+      const { data, error } = await supabase.from('sessao_gravacoes').insert(comClinica(dados)).select().single();
+      if (error) throw explicarErro(error);
+      return data;
+    },
+    atualizar: async (id, dados) => {
+      const { data, error } = await supabase.from('sessao_gravacoes').update(dados).eq('id', id).select('id');
+      if (error) throw explicarErro(error);
+      if (!data.length) throw new Error('Você não tem mais acesso a esta gravação.');
+    },
+    transcrever: async (id, { audio, segundos }) => {
+      const corpo = new FormData();
+      corpo.append('gravacao_id', id);
+      corpo.append('segundos', String(segundos));
+      corpo.append('audio', audio, 'trecho');
+      return (await chamarServidor('transcrever', corpo)).texto;
+    },
   },
 
   /** Clinic Mail: a Edge Function fala com o Gmail; o navegador nunca vê o token do Google. */

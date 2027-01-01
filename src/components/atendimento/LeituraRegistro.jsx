@@ -11,7 +11,7 @@ import { useGravar, useLista, usePode } from '@/lib/modulos/use-dados';
 
 const TEXTOS = {
   queixa: 'Queixa', evolucao: 'Atendimento', exame_fisico: 'Exame físico', hipotese_diagnostica: 'Hipótese diagnóstica', conduta: 'Conduta e orientações',
-  prescricao: 'Prescrição', observacoes: 'Observações', resumo: 'Resumo com IA',
+  prescricao: 'Prescrição', observacoes: 'Observações', resumo: 'Resumo com IA', apoio_ia: 'Gravação e uso de IA',
 };
 const SINAIS = { pressao_arterial: 'Pressão', frequencia_cardiaca: 'Frequência cardíaca', temperatura: 'Temperatura', peso: 'Peso' };
 const COMPLEMENTO = [{ nome: 'texto', rotulo: 'Complemento', tipo: 'texto-longo', obrigatorio: true, dica: 'Entra com seu nome e a data de agora. O registro original não muda.' }];

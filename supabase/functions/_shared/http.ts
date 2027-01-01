@@ -79,13 +79,14 @@ export function conectar(req, env, buscar) {
   };
 }
 
+const lerJson = async (req) => (await req.json().catch(() => null)) || {};
 /** Cuida de método, login e erros. Só o motivo vai para o log: nunca conteúdo, chave ou telefone. */
-export async function atender(req, nome, executar) {
+export async function atender(req, nome, executar, ler = lerJson) {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return responder(405, { erro: 'Método não permitido.' });
   if (!req.headers.get('Authorization')) return responder(401, { erro: 'Faça login novamente.' });
   try {
-    return responder(200, await executar((await req.json().catch(() => null)) || {}));
+    return responder(200, await executar(await ler(req)));
   } catch (e) {
     if (e instanceof Falha) return responder(e.status, { erro: e.message });
     console.error(`${nome}:`, e?.message);

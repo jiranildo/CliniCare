@@ -8,6 +8,11 @@ const PROVEDORES = {
     gemini: { nome: 'Google Gemini', chave: 'Chave da API', onde: 'aistudio.google.com, em API keys', aviso: 'Os termos da API do Gemini vedam o uso em prática clínica. Valide com o jurídico antes de ativar.' },
     compativel: { nome: 'Outro, compatível com OpenAI', chave: 'Chave da API', onde: 'site do provedor' },
   },
+  transcricao: {
+    openai: { nome: 'OpenAI', chave: 'Chave da API', onde: 'platform.openai.com, em API keys', aviso: 'Use o modelo gpt-transcribe. A OpenAI desliga em 26/02/2027 os modelos whisper-1, gpt-4o-transcribe e gpt-4o-mini-transcribe.' },
+    groq: { nome: 'Groq', chave: 'Chave da API', onde: 'console.groq.com, em API Keys' },
+    compativel: { nome: 'Outro, compatível com OpenAI', chave: 'Chave da API', onde: 'site do provedor' },
+  },
   whatsapp: {
     meta: { nome: 'Meta (API oficial)', chave: 'Token de acesso permanente', onde: 'business.facebook.com, em Usuários do sistema' },
     twilio: { nome: 'Twilio', chave: 'Auth Token', onde: 'console.twilio.com' },
@@ -22,6 +27,8 @@ const PROVEDORES = {
     rapidsign: { nome: 'RapidSign', chave: 'Token da API', onde: 'painel da RapidSign', semTeste: true },
   },
 };
+/** Serviços em que a empresa escolhe o modelo. */
+export const TEM_MODELO = ['ia', 'transcricao'];
 export const provedorDe = (servico, codigo) => PROVEDORES[servico]?.[codigo] || { nome: codigo || '-', chave: 'Chave' };
 
 const com = (...codigos) => (d) => codigos.includes(d.provedor);
@@ -42,6 +49,13 @@ const CAMPOS = {
     inteiro({ nome: 'limite_mes', rotulo: 'Limite da empresa por mês (tokens)', padrao: 1000000, dica: 'Soma do que é enviado e recebido. Vazio: sem limite.' }),
     inteiro({ nome: 'limite_usuario_mes', rotulo: 'Limite de cada usuário por mês (tokens)', dica: 'Vazio: só vale o limite da empresa.' }),
     inteiro({ nome: 'limite_resposta', rotulo: 'Tamanho máximo da resposta (tokens)', padrao: 16000, minimo: 1000, maximo: 32000, obrigatorio: true, dica: 'Inclui o raciocínio do modelo. Baixo demais, o texto é cortado e recusado.' }),
+  ],
+  transcricao: [
+    provedor('transcricao'),
+    { nome: 'url_base', opcao: true, rotulo: 'Endereço da API', tipo: 'url', obrigatorio: true, largo: true, quando: com('compativel'), dica: 'Ex.: https://api.provedor.com/v1. Trocar o endereço apaga a chave.' },
+    { nome: 'modelo', opcao: true, rotulo: 'Modelo', largo: true, dica: 'Pode deixar vazio agora e usar "Escolher modelo" depois de guardar a chave.' },
+    inteiro({ nome: 'limite_mes', rotulo: 'Limite da empresa por mês (minutos)', padrao: 3000, dica: 'Ex.: 60 sessões de 50 minutos são 3.000. Vazio: sem limite.' }),
+    inteiro({ nome: 'limite_usuario_mes', rotulo: 'Limite de cada usuário por mês (minutos)', dica: 'Vazio: só vale o limite da empresa.' }),
   ],
   whatsapp: [
     provedor('whatsapp'),
@@ -83,7 +97,7 @@ export function situacaoDe(servico, config) {
   if (!config) return { cor: 'cinza', texto: 'Não configurado' };
   if (config.ativo) return config.teste_ok === false ? { cor: 'vermelho', texto: 'Ativo, com falha no teste' } : { cor: 'verde', texto: 'Ativo' };
   if (!config.chave_final) return { cor: 'amarelo', texto: 'Falta a chave' };
-  if (servico === 'ia' && !config.opcoes?.modelo) return { cor: 'amarelo', texto: 'Falta o modelo' };
+  if (TEM_MODELO.includes(servico) && !config.opcoes?.modelo) return { cor: 'amarelo', texto: 'Falta o modelo' };
   return { cor: 'amarelo', texto: servico === 'assinatura' ? 'Chave guardada' : 'Desativado' };
 }
 

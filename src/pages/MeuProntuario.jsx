@@ -256,6 +256,8 @@ export default function MeuProntuario() {
           </div>
         )}
 
+        {evolucao.apoio_ia && <p className="text-xs text-slate-500">{evolucao.apoio_ia}</p>}
+
         {evolucao.prescricao && (
           <div>
             <div className="flex items-center gap-2 mb-1">
