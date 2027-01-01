@@ -16,7 +16,7 @@ import { CAMPOS } from '@/lib/modulos/campos';
 import { conferirDocumento, situacaoDaAssinatura } from '@/lib/modulos/empresas';
 
 // O que o administrador também altera em Minha Empresa.
-const CADASTRO = CAMPOS.clinicas.filter((c) => !['nome', 'razao_social', 'documento'].includes(c.nome));
+const CADASTRO = CAMPOS.clinicas.filter((c) => !['nome', 'razao_social', 'documento', 'chave_pix'].includes(c.nome));
 const CAMPOS_EMPRESA = [
   { nome: 'nome', rotulo: 'Nome da empresa', obrigatorio: true, largo: true },
   { nome: 'razao_social', rotulo: 'Razão social', obrigatorio: true },

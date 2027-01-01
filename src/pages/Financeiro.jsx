@@ -13,12 +13,16 @@ import {
   Receipt,
   CreditCard,
   AlertCircle,
-  Users
+  Users,
+  FileCheck2,
+  HandCoins
 } from "lucide-react";
 import { format, startOfMonth, endOfMonth } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import PagamentosTab from "@/components/financeiro/PagamentosTab";
 import NotasFiscaisTab from "@/components/financeiro/NotasFiscaisTab";
+import RecibosTab from "@/components/financeiro/RecibosTab";
+import RepassesTab from "@/components/financeiro/RepassesTab";
 import GestaoFinanceiraPacientes from "@/components/financeiro/GestaoFinanceiraPacientes";
 import { paraData, vencida } from '@/lib/datas';
 
@@ -28,7 +32,7 @@ export default function Financeiro() {
   const { search, key } = useLocation();
   useEffect(() => {
     const aba = new URLSearchParams(search).get('aba');
-    if (['gestao-pacientes', 'pagamentos', 'notas'].includes(aba)) setActiveTab(aba);
+    if (['gestao-pacientes', 'pagamentos', 'recibos', 'repasses', 'notas'].includes(aba)) setActiveTab(aba);
   }, [search, key]);
 
   const { data: pagamentos = [] } = useQuery({
@@ -111,7 +115,7 @@ export default function Financeiro() {
             <DollarSign className="w-8 h-8 text-cyan-600" />
             Financeiro
           </h1>
-          <p className="text-slate-500 mt-1">Gestão de pagamentos e notas fiscais</p>
+          <p className="text-slate-500 mt-1">Pagamentos, recibos, repasses e notas fiscais</p>
         </div>
       </div>
 
@@ -135,7 +139,7 @@ export default function Financeiro() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="bg-white border shadow-sm">
+        <TabsList className="bg-white border shadow-sm h-auto flex-wrap justify-start">
           <TabsTrigger value="gestao-pacientes" className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-cyan-500 data-[state=active]:to-teal-500 data-[state=active]:text-white">
             <Users className="w-4 h-4 mr-2" />
             Gestão por Paciente
@@ -143,6 +147,14 @@ export default function Financeiro() {
           <TabsTrigger value="pagamentos" className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-cyan-500 data-[state=active]:to-teal-500 data-[state=active]:text-white">
             <CreditCard className="w-4 h-4 mr-2" />
             Pagamentos
+          </TabsTrigger>
+          <TabsTrigger value="recibos" className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-cyan-500 data-[state=active]:to-teal-500 data-[state=active]:text-white">
+            <FileCheck2 className="w-4 h-4 mr-2" />
+            Recibos
+          </TabsTrigger>
+          <TabsTrigger value="repasses" className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-cyan-500 data-[state=active]:to-teal-500 data-[state=active]:text-white">
+            <HandCoins className="w-4 h-4 mr-2" />
+            Repasses
           </TabsTrigger>
           <TabsTrigger value="notas" className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-cyan-500 data-[state=active]:to-teal-500 data-[state=active]:text-white">
             <Receipt className="w-4 h-4 mr-2" />
@@ -160,6 +172,14 @@ export default function Financeiro() {
 
         <TabsContent value="pagamentos">
           <PagamentosTab pagamentos={pagamentos} />
+        </TabsContent>
+
+        <TabsContent value="recibos">
+          <RecibosTab />
+        </TabsContent>
+
+        <TabsContent value="repasses">
+          <RepassesTab pagamentos={pagamentos} />
         </TabsContent>
 
         <TabsContent value="notas">

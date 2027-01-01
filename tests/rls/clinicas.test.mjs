@@ -77,7 +77,7 @@ describe('estrutura', () => {
     const r = await linhas(`select proname p from pg_proc where pronamespace = 'public'::regnamespace and prosecdef and prorettype <> 'trigger'::regtype
       and has_function_privilege('authenticated', oid, 'execute') order by 1`);
     assert.deepEqual(r.map((x) => x.p), ['assinatura_cancelar', 'assinatura_detalhe', 'assinatura_renovar', 'assinaturas_painel', 'clinica_atual', 'clinica_situacao', 'cobranca_registrar', 'concluir_atendimento', 'contexto_da_sessao', 'current_user_has_any', 'current_user_has_permission', 'current_user_is_admin', 'current_user_paciente_ids',
-      'current_user_pacientes_acesso', 'current_user_permissions', 'current_user_role', 'definir_equipe_do_paciente', 'empresa_excluir', 'empresa_preparar', 'empresa_salvar', 'fila_chamar', 'fila_mudar', 'fila_registrar_chegada', 'horarios_livres', 'incluir_modelos_padrao', 'integracoes_ativas', 'listar_atendentes', 'listar_clinicas', 'listar_profissionais', 'painel_de_chamadas', 'plataforma_admin', 'portal_agendar', 'portal_cancelar', 'portal_confirmar', 'portal_profissionais', 'preparar_nova_senha', 'storage_pode', 'suporte_entrar', 'suporte_sair']);
+      'current_user_pacientes_acesso', 'current_user_permissions', 'current_user_role', 'definir_equipe_do_paciente', 'empresa_excluir', 'empresa_preparar', 'empresa_salvar', 'fila_chamar', 'fila_mudar', 'fila_registrar_chegada', 'horarios_livres', 'incluir_modelos_padrao', 'integracoes_ativas', 'listar_atendentes', 'listar_clinicas', 'listar_profissionais', 'painel_de_chamadas', 'plataforma_admin', 'portal_agendar', 'portal_cancelar', 'portal_confirmar', 'portal_profissionais', 'preparar_nova_senha', 'recibo_cancelar', 'recibo_emitir', 'recibos_marcar_receita', 'repasse_cancelar', 'repasse_fechar', 'storage_pode', 'suporte_entrar', 'suporte_sair']);
   });
   test('reexecutar com duas clínicas não troca o dono de nada', async () => {
     const foto = async () => Object.fromEntries(await Promise.all(tabelas.map(async (t) => [t, await linhas(`select id, clinica_id from public.${t} order by id`)])));
@@ -118,6 +118,24 @@ test('não grava em nome da outra nem aponta para registros dela', async () => {
     assert.equal(r.n, 0, sql);
     if (r.erro) assert.ok(['42501', '23503'].includes(r.codigo), r.erro);
   }
+});
+
+test('recibo e repasse: cada empresa com os seus, e a numeração de cada uma começa em 1', async () => {
+  const pagar = (l) => [`ADM_${l}`, `update public.pagamentos set status = 'pago', data_pagamento = public.hoje(), profissional_id = '${U[`PROF_${l}`]}'`];
+  const emitir = (quem, de) => [quem, `select numero from public.recibo_emitir((select id from public.pagamentos where paciente_id = '${PAC[de]}'), '{"pagador_nome":"Rita","descricao":"x"}')`];
+  const regra = (l) => [`ADM_${l}`, `insert into public.repasse_regras (profissional_id, tipo, valor) values ('${U[`PROF_${l}`]}', 'percentual', 50)`];
+  const [{ id: pagA }] = await linhas(`select id from public.pagamentos where clinica_id = '${A}'`);
+  assert.deepEqual((await como(pagar('A'), emitir('ADM_A', 'A'), pagar('B'), emitir('ADM_B', 'B'))).linhas, [{ numero: 1 }]);
+  assert.match((await como(pagar('A'), ['ADM_B', `select public.recibo_emitir('${pagA}', '{"pagador_nome":"Rita","descricao":"x"}')`])).erro, /não encontrado/);
+  const guardar = [null, "select set_config('t.recibo', (select id::text from public.recibos), true), set_config('t.repasse', (select id::text from public.repasses), true)"];
+  const fechar = (quem, de) => [quem, `select public.repasse_fechar('${U[`PROF_${de}`]}', public.hoje(), public.hoje(), public.hoje(), 0.5)`];
+  const feito = [pagar('A'), emitir('ADM_A', 'A'), regra('A'), fechar('ADM_A', 'A'), guardar];
+  assert.equal((await como(...feito)).erro, undefined);
+  assert.match((await como(...feito, ['ADM_B', "select public.recibo_cancelar(current_setting('t.recibo')::uuid, 'x')"])).erro, /não existe/);
+  assert.match((await como(...feito, ['ADM_B', "select public.repasse_cancelar(current_setting('t.repasse')::uuid, 'x')"])).erro, /não existe/);
+  assert.deepEqual((await como(...feito, ['ADM_B', "select public.recibos_marcar_receita(array[current_setting('t.recibo')::uuid]) n"])).linhas, [{ n: 0 }]);
+  assert.match((await como(pagar('A'), regra('A'), fechar('ADM_B', 'A'))).erro, /regra de repasse/);
+  for (const t of ['recibos', 'repasses', 'repasse_itens', 'repasse_regras']) assert.equal((await como(...feito, ['ADM_B', `select 1 from public.${t}`])).n, 0, t);
 });
 
 test('listas de equipe, perfis e números são de cada empresa', async () => {

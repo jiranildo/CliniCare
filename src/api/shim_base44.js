@@ -18,6 +18,7 @@ import { criarMascara } from '@/lib/ia-privacidade';
 import { definirEquipe, filtrarPorAcesso, validarAcesso, vincularAtendimento } from './localAcessos';
 import { chamarDaFila, mudarFila, painelDeChamadas, registrarChegada, sincronizarFila } from './localFila';
 import { agendarPeloPortal, cancelarPeloPortal, concluirAtendimento, confirmarPeloPortal, filtrarPortal, livresDaAgenda, profissionaisDoPortal } from './localJornada';
+import { cancelarRecibo, cancelarRepasse, emitirRecibo, fecharRepasse, marcarReceita } from './localFinancas';
 import { aoExcluir, aplicarRegras, filtrarModulos, incluirModelosPadrao } from './localModulos';
 import { PERFIS_PADRAO } from '@/lib/rbac/default-roles';
 import { ALL_PERMISSION_CODES } from '@/lib/rbac/permission-catalog';
@@ -47,6 +48,10 @@ const entityMap = {
   Pagamento: 'pagamentos',
   Recebimento: 'recebimentos',
   NotaFiscal: 'notas_fiscais',
+  Recibo: 'recibos',
+  RepasseRegra: 'repasse_regras',
+  Repasse: 'repasses',
+  RepasseItem: 'repasse_itens',
   Atividade: 'atividades',
   Anamnese: 'anamneses',
   Evolucao: 'evolucoes',
@@ -1021,6 +1026,17 @@ export const base44 = {
   atendimento: {
     /** Fecha o registro, a consulta, a cobrança e o retorno de uma vez. Devolve { cobranca, retorno }. */
     concluir: (evolucao, retorno = null) => naRegra(concluirAtendimento, 'concluir_atendimento', { p_evolucao: evolucao, p_retorno: retorno }),
+  },
+
+  /** Recibo e repasse: gravados só por estas funções, nunca pelas entidades. */
+  financeiro: {
+    /** dados: { pagador_nome, pagador_documento, descricao }. Devolve o recibo. */
+    emitirRecibo: (pagamento, dados) => naRegra(emitirRecibo, 'recibo_emitir', { p_pagamento: pagamento, p_dados: dados }),
+    cancelarRecibo: (id, motivo) => naRegra(cancelarRecibo, 'recibo_cancelar', { p_recibo: id, p_motivo: motivo }),
+    marcarReceitaSaude: (ids) => naRegra(marcarReceita, 'recibos_marcar_receita', { p_ids: ids }),
+    fecharRepasse: ({ profissional, de, ate, vencimento, total }) =>
+      naRegra(fecharRepasse, 'repasse_fechar', { p_profissional: profissional, p_de: de, p_ate: ate, p_vencimento: vencimento, p_total: total }),
+    cancelarRepasse: (id, motivo) => naRegra(cancelarRepasse, 'repasse_cancelar', { p_repasse: id, p_motivo: motivo }),
   },
 
   agenda: {
