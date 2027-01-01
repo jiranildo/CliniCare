@@ -5,7 +5,7 @@ import { filterAccessibleGroups } from '@/lib/rbac/access-control';
 
 /**
  * Produtos e funcionalidades acessíveis ao usuário autenticado.
- * Usado pelo ProductSelector, Launchpad e CommandPalette.
+ * Usado pelo ProductSelector, Launchpad e BuscaGlobal.
  */
 export function useAccessibleProducts() {
   const { user } = useAuth();

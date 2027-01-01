@@ -12,6 +12,7 @@ import { useAuth } from '@/lib/AuthContext';
 import { CAMPOS } from '@/lib/modulos/campos';
 import { CATEGORIAS, formatarNumero, prazoDoChamado, PRIORIDADES, STATUS, TIPOS } from '@/lib/modulos/chamados';
 import { useGravar, useLista, usePode } from '@/lib/modulos/use-dados';
+import { useEstadoDaUrl } from '@/lib/use-busca-da-url';
 
 const COR_STATUS = { aberto: 'azul', em_atendimento: 'amarelo', aguardando_solicitante: 'cinza', resolvido: 'verde', encerrado: 'cinza' };
 const COR_PRIORIDADE = { critica: 'vermelho', alta: 'amarelo', media: 'azul', baixa: 'cinza' };
@@ -133,7 +134,7 @@ export default function Chamados() {
   const { salvar } = useGravar('Chamado', ['ChamadoEvento']);
   const [busca, setBusca] = useState('');
   const [status, setStatus] = useState('pendentes');
-  const [abertoId, setAbertoId] = useState(null);
+  const [abertoId, setAbertoId] = useEstadoDaUrl('abrir', null);
   const [novo, setNovo] = useState(false);
   const aberto = linhas.find((c) => c.id === abertoId);
   const q = busca.trim().toLowerCase();

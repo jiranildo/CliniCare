@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,15 @@ export default function Agendamentos() {
     data_fim: '',
     busca: ''
   });
+  // Agendamento escolhido na busca do cabeçalho: mostra o paciente naquele dia.
+  const { search, key } = useLocation();
+  useEffect(() => {
+    const p = new URLSearchParams(search);
+    if (!p.get('busca')) return;
+    const data = p.get('data') || '';
+    setFiltros((f) => ({ ...f, status: 'todos', paciente_id: 'todos', profissional_id: 'todos', tipo_consulta: 'todos', busca: p.get('busca'), data_inicio: data, data_fim: data }));
+    setMostrarFiltros(true);
+  }, [search, key]);
   const queryClient = useQueryClient();
 
   const { data: agendamentos = [], isLoading } = useQuery({

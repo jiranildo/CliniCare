@@ -10,12 +10,12 @@ export const usePode = () => {
 
 /** Lista de uma entidade. Com `filtro`, só busca quando os valores existem. */
 export function useLista(entidade, ordem, { filtro, ativo = true } = {}) {
-  const { data = [], isLoading } = useQuery({
+  const { data = [], isLoading, isError } = useQuery({
     queryKey: [entidade, ordem, filtro],
     queryFn: () => (filtro ? base44.entities[entidade].filter(filtro, ordem) : base44.entities[entidade].list(ordem)),
     enabled: ativo && (!filtro || Object.values(filtro).every(Boolean)),
   });
-  return { linhas: data, carregando: isLoading };
+  return { linhas: data, carregando: isLoading, erro: isError };
 }
 
 /** Salvar e excluir com atualização das telas. `tambem` = outras entidades que mudam junto. */

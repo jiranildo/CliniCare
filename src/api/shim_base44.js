@@ -13,6 +13,7 @@ import {
   nowISO,
 } from './localStore';
 import { BUCKET, caminhoNoBucket, linkDireto, montarCaminho, validarArquivo } from '@/lib/arquivos';
+import { combina, numeroDigitado, padroes } from '@/lib/busca-global';
 import { criarMascara } from '@/lib/ia-privacidade';
 import { definirEquipe, filtrarPorAcesso, validarAcesso, vincularAtendimento } from './localAcessos';
 import { chamarDaFila, mudarFila, painelDeChamadas, registrarChegada, sincronizarFila } from './localFila';
@@ -959,6 +960,24 @@ export const base44 = {
     },
   },
 
+  /** Busca do cabeçalho em uma entidade (ver busca-global.js). O banco só devolve o que a pessoa pode ver. */
+  buscar: async ({ entidade, rota, colunas, campos, numero, ordem, serve }, termo, limite) => {
+    const table = getTable(entidade);
+    const inteiro = numero ? numeroDigitado(termo) : null;
+    const util = (r) => !serve || serve(r, rota);
+    if (shouldUseLocal()) {
+      const achou = (r) => (inteiro !== null && r[numero] === inteiro) || combina(termo, colunas.map((c) => r[c]));
+      return sortRows(visiveis(loadLocalDb(), table).filter((r) => util(r) && achou(r)), ordem).slice(0, limite);
+    }
+    let query = soDaClinica(supabase.from(table).select(['id', ...new Set([...colunas, ...campos])].join(',')), table);
+    for (const padrao of padroes(termo)) {
+      query = query.or([...colunas.map((c) => `${c}.imatch."${padrao}"`), ...(inteiro !== null ? [`${numero}.eq.${inteiro}`] : [])].join(','));
+    }
+    // `serve` tira linhas depois da consulta: pede mais para não faltar.
+    const { data, error } = await query.order(ordem.replace(/^-/, ''), { ascending: !ordem.startsWith('-'), nullsFirst: false }).limit(serve ? limite * 5 : limite);
+    if (error) throw error;
+    return data.filter(util).slice(0, limite);
+  },
   acessos: {
     /** Equipe que atende (id, nome e especialidade). */
     listarProfissionais: async () => {

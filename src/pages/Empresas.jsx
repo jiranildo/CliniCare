@@ -10,6 +10,7 @@ import { paraData } from '@/lib/datas';
 import { CAMPOS } from '@/lib/modulos/campos';
 import { CANAIS, documentoValido, formatarDocumento, TIPOS_EMPRESA } from '@/lib/modulos/empresas';
 import { useGravar, useLista, usePode } from '@/lib/modulos/use-dados';
+import { useEstadoDaUrl } from '@/lib/use-busca-da-url';
 
 const COR_STATUS = { ativa: 'verde', inativa: 'cinza', bloqueada: 'vermelho' };
 const dia = (d) => (d ? paraData(d).toLocaleDateString('pt-BR') : '-');
@@ -65,7 +66,7 @@ export default function Empresas() {
   const { salvar, excluir } = useGravar('Empresa', ['EmpresaContato', 'EmpresaConta', 'EmpresaInteracao']);
   const [busca, setBusca] = useState('');
   const [tipo, setTipo] = useState('');
-  const [abertaId, setAbertaId] = useState(null);
+  const [abertaId, setAbertaId] = useEstadoDaUrl('abrir', null);
   const [editando, setEditando] = useState(null);
   const aberta = linhas.find((e) => e.id === abertaId);
   const gerencia = pode('empresas.manage');

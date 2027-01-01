@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { ArquivoImagem } from "@/components/common/ArquivoImagem";
+import { useLocation } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -22,6 +23,9 @@ import { paraData } from '@/lib/datas';
 export default function Prontuarios() {
   const [searchTerm, setSearchTerm] = useState('');
   const [pacienteSelecionado, setPacienteSelecionado] = useState(null);
+
+  const { search, key } = useLocation();
+  const abaDaUrl = new URLSearchParams(search).get('aba') === 'documentos' ? 'documentos' : 'ficha';
 
   const { data: pacientes = [], isLoading } = useQuery({
     queryKey: ['pacientes'],
@@ -53,7 +57,7 @@ export default function Prontuarios() {
 
   // Detectar parâmetros da URL e selecionar paciente automaticamente
   useEffect(() => {
-    const urlParams = new URLSearchParams(window.location.search);
+    const urlParams = new URLSearchParams(search);
     const pacienteId = urlParams.get('paciente_id');
 
     if (pacienteId && pacientes.length > 0) {
@@ -62,7 +66,7 @@ export default function Prontuarios() {
         setPacienteSelecionado(paciente);
       }
     }
-  }, [pacientes]);
+  }, [pacientes, search, key]);
 
   const pacientesFiltrados = pacientes.filter(p =>
     p.nome_completo?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -225,7 +229,7 @@ export default function Prontuarios() {
                 </div>
 
                 {/* Tabs do Prontuário */}
-                <Tabs defaultValue="ficha" className="w-full">
+                <Tabs key={`${pacienteSelecionado.id}-${key}`} defaultValue={abaDaUrl} className="w-full">
                   <TabsList className={cn("grid h-auto w-full grid-cols-2 bg-slate-100", comDentes ? "sm:grid-cols-6" : "sm:grid-cols-5")}>
                     <TabsTrigger
                       value="ficha"

@@ -41,11 +41,12 @@ import {
 import ContratoModal from "@/components/contratos/ContratoModal";
 import ContratoCard from "@/components/contratos/ContratoCard";
 import { diasAte, paraData } from '@/lib/datas';
+import { useEstadoDaUrl } from '@/lib/use-busca-da-url';
 
 export default function Contratos() {
   const [showModal, setShowModal] = useState(false);
   const [editingContrato, setEditingContrato] = useState(null);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useEstadoDaUrl('busca');
   const [activeTab, setActiveTab] = useState('todos');
 
   const [viewMode, setViewMode] = useViewPreference('contratos-view-mode', 'cards');
